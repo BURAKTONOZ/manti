@@ -7,7 +7,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebas
 import {
   getAuth,
   GoogleAuthProvider,
-  signInWithPopup,
+  signInWithCredential,
   signOut,
   onAuthStateChanged
 } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
@@ -170,8 +170,11 @@ export function handleFirestoreError(error, operationType, path) {
 }
 
 // ============================================================
-// Auth Helpers (1-Tap Google Sign-In — No Passwords!)
+// Auth Helpers (Same-Tab Redirect via Same-Origin Auth Bridge)
 // ============================================================
+
+export const AUTH_BRIDGE_URL = 'https://hatce-baci-manti.firebaseapp.com/auth-bridge.html';
+const AUTH_NONCE_KEY = 'hb_manti_auth_nonce_v1';
 
 export function isAdminUser(user) {
   return Boolean(
@@ -185,17 +188,93 @@ export function subscribeAuth(callback) {
   return onAuthStateChanged(auth, callback);
 }
 
-export async function signInWithGoogle() {
-  if (window.location.hostname === '127.0.0.1') {
-    const u = new URL(window.location.href);
-    u.hostname = 'localhost';
-    window.location.replace(u.toString());
-    return null;
+function generateAuthNonce() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function saveAuthNonce(nonce) {
+  const payload = JSON.stringify({ nonce, ts: Date.now() });
+  try { window.sessionStorage.setItem(AUTH_NONCE_KEY, payload); } catch {}
+  try { window.localStorage.setItem(AUTH_NONCE_KEY, payload); } catch {}
+}
+
+function consumeAuthNonce() {
+  let raw = null;
+  try { raw = window.sessionStorage.getItem(AUTH_NONCE_KEY); } catch {}
+  if (!raw) {
+    try { raw = window.localStorage.getItem(AUTH_NONCE_KEY); } catch {}
   }
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: 'select_account' });
-  const cred = await signInWithPopup(auth, provider);
-  return cred.user;
+  try { window.sessionStorage.removeItem(AUTH_NONCE_KEY); } catch {}
+  try { window.localStorage.removeItem(AUTH_NONCE_KEY); } catch {}
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.nonce && (!parsed.ts || Date.now() - parsed.ts < 15 * 60 * 1000)) {
+      return parsed.nonce;
+    }
+  } catch {}
+  return null;
+}
+
+export function startGoogleRedirectSignIn() {
+  const returnUrl = new URL(window.location.href);
+  if (returnUrl.hostname === '127.0.0.1') {
+    returnUrl.hostname = 'localhost';
+  }
+  const cleanReturnTo = `${returnUrl.origin}${returnUrl.pathname}`;
+  const nonce = generateAuthNonce();
+  saveAuthNonce(nonce);
+
+  const bridge = new URL(AUTH_BRIDGE_URL);
+  bridge.searchParams.set('action', 'signin');
+  bridge.searchParams.set('nonce', nonce);
+  bridge.searchParams.set('returnTo', cleanReturnTo);
+  window.location.assign(bridge.toString());
+}
+
+export async function completeGoogleBridgeSignIn() {
+  const rawHash = window.location.hash || '';
+  if (!rawHash || (!rawHash.includes('hb_auth=') && !rawHash.includes('hb_auth_err='))) {
+    return { handled: false };
+  }
+
+  const params = new URLSearchParams(rawHash.slice(1));
+  // Immediately clear tokens from the address bar and history
+  try {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  } catch {}
+
+  const expectedNonce = consumeAuthNonce();
+  const errCode = params.get('hb_auth_err');
+  if (errCode) {
+    return { handled: true, error: errCode };
+  }
+
+  if (params.get('hb_auth') !== '1') {
+    return { handled: false };
+  }
+
+  const returnedNonce = params.get('nonce') || '';
+  if (expectedNonce && returnedNonce && expectedNonce !== returnedNonce) {
+    return { handled: true, error: 'nonce_mismatch' };
+  }
+
+  const idToken = params.get('id_token') || null;
+  const accessToken = params.get('access_token') || null;
+  if (!idToken && !accessToken) {
+    return { handled: true, error: 'missing_token' };
+  }
+
+  const credential = GoogleAuthProvider.credential(idToken, accessToken);
+  const userCred = await signInWithCredential(auth, credential);
+  return { handled: true, user: userCred.user };
+}
+
+export function signInWithGoogle() {
+  startGoogleRedirectSignIn();
+  return null;
 }
 
 export async function signOutUser() {

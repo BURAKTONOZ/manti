@@ -2,6 +2,7 @@ import {
   DEFAULT_SHOP_CONFIG,
   ORDER_STAGES,
   PRODUCT_NAME,
+  completeGoogleBridgeSignIn,
   createOrderInFirestore,
   deleteOrderInFirestore,
   formatPhoneDisplay,
@@ -11,8 +12,8 @@ import {
   isAdminUser,
   normalizePhone,
   saveShopConfig,
-  signInWithGoogle,
   signOutUser,
+  startGoogleRedirectSignIn,
   subscribeAllCustomersForAdmin,
   subscribeAllOrdersForAdmin,
   subscribeAuth,
@@ -28,7 +29,8 @@ import {
 
 const LOCAL_KEYS = {
   LAST_CODE: 'hb_manti_last_order_code_v3',
-  PROFILE_CACHE: 'hb_manti_profile_cache_v3'
+  PROFILE_CACHE: 'hb_manti_profile_cache_v3',
+  PENDING_AUTH: 'hb_manti_pending_auth_v1'
 };
 
 const KILO_PRESETS = [1, 2, 3, 4, 5];
@@ -48,6 +50,30 @@ function lsSet(key, val) {
   try { window.localStorage.setItem(key, val); } catch {}
 }
 
+function savePendingAuthCtx(ctx) {
+  const json = JSON.stringify({ ...ctx, ts: Date.now() });
+  try { window.sessionStorage.setItem(LOCAL_KEYS.PENDING_AUTH, json); } catch {}
+  try { window.localStorage.setItem(LOCAL_KEYS.PENDING_AUTH, json); } catch {}
+}
+
+function consumePendingAuthCtx() {
+  let raw = null;
+  try { raw = window.sessionStorage.getItem(LOCAL_KEYS.PENDING_AUTH); } catch {}
+  if (!raw) {
+    try { raw = window.localStorage.getItem(LOCAL_KEYS.PENDING_AUTH); } catch {}
+  }
+  try { window.sessionStorage.removeItem(LOCAL_KEYS.PENDING_AUTH); } catch {}
+  try { window.localStorage.removeItem(LOCAL_KEYS.PENDING_AUTH); } catch {}
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && (!parsed.ts || Date.now() - parsed.ts < 15 * 60 * 1000)) {
+      return parsed;
+    }
+  } catch {}
+  return null;
+}
+
 const state = {
   activeView: 'order', // 'order' | 'track' | 'admin' (admin auto-revealed only for buraktonoz@gmail.com)
   shopConfig: { ...DEFAULT_SHOP_CONFIG, quickSites: [...DEFAULT_SHOP_CONFIG.quickSites] },
@@ -55,6 +81,7 @@ const state = {
   workshopPreviewStage: 'factory',
   homeWorkshopMode: 'auto', // 'auto' (active order if exists, else full line) | 'all' (force full line preview)
   submittingOrder: false,
+  completingAuth: false,
 
   authUser: null,
   welcomedAdmin: false,
@@ -76,6 +103,10 @@ const state = {
 let unsubMyOrders = null;
 let unsubAdminOrders = null;
 let unsubAdminCustomers = null;
+let resolveShopConfigReady = null;
+const shopConfigReady = new Promise((resolve) => {
+  resolveShopConfigReady = resolve;
+});
 
 function esc(str) {
   return String(str ?? '')
@@ -246,7 +277,10 @@ function renderHeader() {
   // Header auth button
   const authBtn = document.getElementById('header-auth-btn');
   if (authBtn) {
-    if (!state.authUser) {
+    if (state.completingAuth && !state.authUser) {
+      authBtn.textContent = 'Giriş yapılıyor…';
+      authBtn.classList.remove('is-signed-in');
+    } else if (!state.authUser) {
       authBtn.textContent = 'Giriş Yap';
       authBtn.classList.remove('is-signed-in');
     } else if (isAuthAdmin) {
@@ -813,25 +847,54 @@ function renderAll() {
 // Event Handlers
 // ============================================================
 
-async function ensureSignedIn() {
+async function ensureSignedIn(options = {}) {
   if (state.authUser) return state.authUser;
+  savePendingAuthCtx({
+    returnView: options.returnView || state.activeView || 'order',
+    pendingOrder: options.pendingOrder || null
+  });
+  showToast('Google giriş ekranına yönlendiriliyorsunuz…', 'success');
+  startGoogleRedirectSignIn();
+  return null;
+}
+
+async function submitOrderPayload(user, payload) {
+  if (state.submittingOrder) return;
+  state.submittingOrder = true;
+  renderOrderView();
+
   try {
-    const user = await signInWithGoogle();
-    state.popupBlocked = false;
-    return user;
+    const order = await createOrderInFirestore({
+      user,
+      customerName: payload.customerName,
+      phone: payload.phone,
+      siteName: payload.siteName,
+      blockFlat: payload.blockFlat || '',
+      note: payload.note || '',
+      kilos: payload.kilos || state.selectedKilos,
+      unitPricePerKg: state.shopConfig.pricePerKg
+    });
+
+    state.customerProfile = {
+      uid: user.uid,
+      name: order.customerName,
+      phone: payload.phone,
+      siteName: order.siteName,
+      blockFlat: order.blockFlat
+    };
+    state.selectedTrackCode = order.code;
+    state.homeWorkshopMode = 'auto';
+    saveLocalCache();
+
+    const noteEl = document.getElementById('input-note');
+    if (noteEl) noteEl.value = '';
+    showToast(`Siparişiniz alındı! Kodunuz: #${order.code}`, 'success');
+    switchView('track');
   } catch (err) {
-    const code = err?.code || '';
-    if (
-      code === 'auth/popup-blocked' ||
-      code === 'auth/popup-closed-by-user' ||
-      code === 'auth/cancelled-popup-request' ||
-      code === 'auth/unauthorized-domain'
-    ) {
-      state.popupBlocked = true;
-      renderTrackerView();
-    }
-    showToast('Google girişi tamamlanamadı. Lütfen tekrar deneyin.', 'accent');
-    return null;
+    showToast(err?.message || 'Sipariş gönderilirken bir hata oluştu.', 'accent');
+  } finally {
+    state.submittingOrder = false;
+    renderOrderView();
   }
 }
 
@@ -862,43 +925,97 @@ async function handleOrderSubmit(e) {
     return;
   }
 
-  const user = await ensureSignedIn();
+  const orderPayload = {
+    customerName: name,
+    phone: normPhone,
+    siteName: site,
+    blockFlat: blockEl.value,
+    note: noteEl.value,
+    kilos: state.selectedKilos
+  };
+
+  const user = await ensureSignedIn({
+    returnView: 'order',
+    pendingOrder: orderPayload
+  });
   if (!user) return;
 
-  state.submittingOrder = true;
-  renderOrderView();
+  await submitOrderPayload(user, orderPayload);
+}
+
+function restorePendingOrderFields(pendingOrder) {
+  if (!pendingOrder) return;
+  const nameEl = document.getElementById('input-customer-name');
+  const phoneEl = document.getElementById('input-phone');
+  const siteEl = document.getElementById('input-site-name');
+  const blockEl = document.getElementById('input-block-flat');
+  const noteEl = document.getElementById('input-note');
+  if (nameEl && pendingOrder.customerName) nameEl.value = pendingOrder.customerName;
+  if (phoneEl && pendingOrder.phone) phoneEl.value = formatPhoneDisplay(pendingOrder.phone);
+  if (siteEl && pendingOrder.siteName) siteEl.value = pendingOrder.siteName;
+  if (blockEl && pendingOrder.blockFlat) blockEl.value = pendingOrder.blockFlat;
+  if (noteEl && pendingOrder.note) noteEl.value = pendingOrder.note;
+  if (pendingOrder.kilos) state.selectedKilos = Number(pendingOrder.kilos) || 1;
+}
+
+async function handleAuthBridgeReturn() {
+  const hash = window.location.hash || '';
+  if (!hash.includes('hb_auth=') && !hash.includes('hb_auth_err=')) {
+    return;
+  }
+
+  state.completingAuth = true;
+  renderHeader();
 
   try {
-    const order = await createOrderInFirestore({
-      user,
-      customerName: name,
-      phone: normPhone,
-      siteName: site,
-      blockFlat: blockEl.value,
-      note: noteEl.value,
-      kilos: state.selectedKilos,
-      unitPricePerKg: state.shopConfig.pricePerKg
-    });
+    const res = await completeGoogleBridgeSignIn();
+    if (!res.handled) return;
 
-    state.customerProfile = {
-      uid: user.uid,
-      name: order.customerName,
-      phone: normPhone,
-      siteName: order.siteName,
-      blockFlat: order.blockFlat
-    };
-    state.selectedTrackCode = order.code;
-    state.homeWorkshopMode = 'auto';
-    saveLocalCache();
+    const pendingCtx = consumePendingAuthCtx();
 
-    noteEl.value = '';
-    showToast(`Siparişiniz alındı! Kodunuz: #${order.code}`, 'success');
-    switchView('track');
+    if (res.error) {
+      if (pendingCtx?.pendingOrder) {
+        restorePendingOrderFields(pendingCtx.pendingOrder);
+      }
+      if (pendingCtx?.returnView && pendingCtx.returnView !== 'admin') {
+        switchView(pendingCtx.returnView);
+      }
+      if (res.error !== 'cancelled') {
+        showToast('Google girişi tamamlanamadı. Lütfen tekrar deneyin.', 'accent');
+      }
+      return;
+    }
+
+    const user = res.user;
+    if (!user) return;
+
+    state.authUser = user;
+    attachScopedListeners();
+
+    if (pendingCtx?.pendingOrder) {
+      restorePendingOrderFields(pendingCtx.pendingOrder);
+      await Promise.race([shopConfigReady, new Promise((r) => setTimeout(r, 2500))]);
+      await submitOrderPayload(user, pendingCtx.pendingOrder);
+      return;
+    }
+
+    if (isAdminUser(user)) {
+      switchView('admin');
+      return;
+    }
+
+    if (pendingCtx?.returnView && pendingCtx.returnView !== 'admin') {
+      switchView(pendingCtx.returnView);
+    } else {
+      renderAll();
+    }
+    showToast('Google hesabınızla giriş yapıldı!', 'success');
   } catch (err) {
-    showToast(err?.message || 'Sipariş gönderilirken bir hata oluştu.', 'accent');
+    console.error('Auth bridge completion error:', err);
+    showToast('Giriş doğrulaması sırasında bir sorun oluştu. Tekrar deneyin.', 'accent');
   } finally {
-    state.submittingOrder = false;
-    renderOrderView();
+    state.completingAuth = false;
+    renderAll();
   }
 }
 
@@ -985,7 +1102,7 @@ function initEvents() {
     }
 
     if (e.target.closest('#customer-google-signin-btn')) {
-      const user = await ensureSignedIn();
+      const user = await ensureSignedIn({ returnView: 'track' });
       if (user && isAdminUser(user)) switchView('admin');
       return;
     }
@@ -1152,6 +1269,10 @@ function boot() {
 
   subscribeShopConfig((cfg) => {
     state.shopConfig = cfg;
+    if (resolveShopConfigReady) {
+      resolveShopConfigReady();
+      resolveShopConfigReady = null;
+    }
     renderAll();
   });
 
@@ -1169,6 +1290,7 @@ function boot() {
   }, 14000);
 
   renderAll();
+  handleAuthBridgeReturn();
 }
 
 if (document.readyState === 'loading') {

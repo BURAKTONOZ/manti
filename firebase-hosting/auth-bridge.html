@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Google ile Giriş • Hatçe Bacı Mantıları</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: #FFF9F2;
+      color: #2B2118;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .card {
+      width: min(92vw, 380px);
+      background: #FFFFFF;
+      border: 1px solid #F0DFCE;
+      border-radius: 22px;
+      padding: 28px 22px;
+      text-align: center;
+      box-shadow: 0 12px 32px rgba(43, 33, 24, 0.08);
+    }
+    .spinner {
+      width: 44px;
+      height: 44px;
+      margin: 0 auto 16px;
+      border-radius: 50%;
+      border: 4px solid #F5E1D3;
+      border-top-color: #C84B31;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.15rem;
+      color: #2B2118;
+    }
+    p {
+      margin: 0 0 18px;
+      font-size: 0.9rem;
+      line-height: 1.5;
+      color: #6B5B4E;
+    }
+    .btn {
+      display: inline-block;
+      padding: 11px 20px;
+      border-radius: 999px;
+      background: #C84B31;
+      color: #FFFFFF;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div id="spinner" class="spinner" aria-hidden="true"></div>
+    <h1 id="title">Hatçe Bacı Mantıları</h1>
+    <p id="status">Google hesabınızla güvenli giriş yapılıyor, lütfen bekleyin…</p>
+    <a id="return-link" class="btn hidden" href="https://buraktonoz.com/manti/">Hatçe Bacı’ya Dön →</a>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithRedirect,
+      getRedirectResult
+    } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+
+    const DEFAULT_RETURN = 'https://buraktonoz.com/manti/';
+    const CTX_KEY = 'hb_auth_bridge_ctx_v1';
+
+    const FIREBASE_CONFIG = {
+      apiKey: 'AIzaSyBg0A5ZlLwsRzOOzkiuS6j8xh6waFcf2so',
+      authDomain: 'hatce-baci-manti.firebaseapp.com',
+      projectId: 'hatce-baci-manti',
+      storageBucket: 'hatce-baci-manti.firebasestorage.app',
+      messagingSenderId: '279711324582',
+      appId: '1:279711324582:web:15c7e6aa73ad8036915767'
+    };
+
+    const statusEl = document.getElementById('status');
+    const returnLinkEl = document.getElementById('return-link');
+    const spinnerEl = document.getElementById('spinner');
+
+    function sanitizeReturnTo(raw) {
+      if (!raw) return DEFAULT_RETURN;
+      try {
+        const u = new URL(raw);
+        if (
+          u.origin === 'https://buraktonoz.com' &&
+          (u.pathname === '/manti' || u.pathname.startsWith('/manti/'))
+        ) {
+          return `${u.origin}${u.pathname}`;
+        }
+        if (
+          u.hostname === 'localhost' &&
+          (u.protocol === 'http:' || u.protocol === 'https:')
+        ) {
+          return `${u.origin}${u.pathname}`;
+        }
+      } catch {}
+      return DEFAULT_RETURN;
+    }
+
+    function saveCtx(ctx) {
+      const json = JSON.stringify(ctx);
+      try { window.sessionStorage.setItem(CTX_KEY, json); } catch {}
+      try { window.localStorage.setItem(CTX_KEY, json); } catch {}
+    }
+
+    function consumeCtx() {
+      let raw = null;
+      try { raw = window.sessionStorage.getItem(CTX_KEY); } catch {}
+      if (!raw) {
+        try { raw = window.localStorage.getItem(CTX_KEY); } catch {}
+      }
+      try { window.sessionStorage.removeItem(CTX_KEY); } catch {}
+      try { window.localStorage.removeItem(CTX_KEY); } catch {}
+      if (!raw) return null;
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && (!parsed.ts || Date.now() - parsed.ts < 15 * 60 * 1000)) {
+          return parsed;
+        }
+      } catch {}
+      return null;
+    }
+
+    function redirectBack(returnTo, hashParams) {
+      const target = hashParams ? `${returnTo}#${hashParams.toString()}` : returnTo;
+      if (returnLinkEl) {
+        returnLinkEl.href = target;
+      }
+      window.location.replace(target);
+    }
+
+    async function run() {
+      const params = new URLSearchParams(window.location.search);
+      const action = params.get('action');
+
+      const app = initializeApp(FIREBASE_CONFIG);
+      const auth = getAuth(app);
+      auth.languageCode = 'tr';
+
+      // Visit A: Initiating sign-in from buraktonoz.com/manti/
+      if (action === 'signin') {
+        const returnTo = sanitizeReturnTo(params.get('returnTo'));
+        const nonce = String(params.get('nonce') || '').slice(0, 128);
+        if (returnLinkEl) returnLinkEl.href = returnTo;
+
+        saveCtx({ nonce, returnTo, ts: Date.now() });
+
+        // Strip query params BEFORE redirect so return visit is unambiguously Visit B
+        try {
+          window.history.replaceState(null, '', '/auth-bridge.html');
+        } catch {}
+
+        statusEl.textContent = 'Google hesap seçim ekranına yönlendiriliyorsunuz…';
+        try {
+          const provider = new GoogleAuthProvider();
+          provider.setCustomParameters({ prompt: 'select_account' });
+          await signInWithRedirect(auth, provider);
+        } catch (err) {
+          const hp = new URLSearchParams();
+          hp.set('hb_auth_err', err?.code || 'redirect_start_failed');
+          redirectBack(returnTo, hp);
+        }
+        return;
+      }
+
+      // Visit B: Returning from Google OAuth via same-origin __/auth/handler
+      const ctx = consumeCtx();
+      const returnTo = sanitizeReturnTo(ctx?.returnTo);
+      if (returnLinkEl) returnLinkEl.href = returnTo;
+
+      statusEl.textContent = 'Giriş doğrulandı! Hatçe Bacı sayfasına dönülüyor…';
+
+      try {
+        const result = await getRedirectResult(auth);
+        if (result) {
+          const cred = GoogleAuthProvider.credentialFromResult(result);
+          const idToken = cred?.idToken || '';
+          const accessToken = cred?.accessToken || '';
+
+          if (idToken || accessToken) {
+            const hp = new URLSearchParams();
+            hp.set('hb_auth', '1');
+            if (ctx?.nonce) hp.set('nonce', ctx.nonce);
+            if (idToken) hp.set('id_token', idToken);
+            if (accessToken) hp.set('access_token', accessToken);
+            redirectBack(returnTo, hp);
+            return;
+          }
+
+          const hp = new URLSearchParams();
+          hp.set('hb_auth_err', 'missing_token');
+          redirectBack(returnTo, hp);
+          return;
+        }
+
+        // User cancelled or pressed Back without signing in
+        if (ctx) {
+          const hp = new URLSearchParams();
+          hp.set('hb_auth_err', 'cancelled');
+          redirectBack(returnTo, hp);
+        } else {
+          redirectBack(returnTo, null);
+        }
+      } catch (err) {
+        if (spinnerEl) spinnerEl.classList.add('hidden');
+        statusEl.textContent = 'Giriş tamamlanamadı, Hatçe Bacı sayfasına yönlendiriliyorsunuz…';
+        if (returnLinkEl) returnLinkEl.classList.remove('hidden');
+        const hp = new URLSearchParams();
+        hp.set('hb_auth_err', err?.code || 'redirect_result_failed');
+        setTimeout(() => redirectBack(returnTo, hp), 900);
+      }
+    }
+
+    run();
+  </script>
+</body>
+</html>
