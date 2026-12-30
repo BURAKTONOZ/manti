@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Hatçe Bacı Mantıları — El Açması Pişmemiş Ev Mantısı</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='30' fill='%23C4452B'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='32'>🥟</text></svg>" />
   <meta name="description" content="Hatçe Bacı Mantıları — Günlük taze, el açması pişmemiş ev mantısı (950 ₺/kg). Kolayca sipariş verin, sitenize gelene kadar canlı takip edin!" />
@@ -15,10 +15,10 @@
 
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
-  <!-- Header (Customer-Only: Secret Admin opens on 5x Logo Tap) -->
+  <!-- Header -->
   <header class="site-header">
     <div class="app-container header-inner">
-      <button type="button" id="brand-logo-btn" class="brand-lockup" aria-label="Hatçe Bacı Mantıları">
+      <button type="button" id="brand-logo-btn" class="brand-lockup" data-nav="order" aria-label="Hatçe Bacı Mantıları Ana Sayfa">
         <img src="assets/hatce-baci.jpg" alt="Hatçe Bacı" class="brand-avatar" />
         <div>
           <p class="brand-title">Hatçe Bacı Mantıları</p>
@@ -32,12 +32,19 @@
           Siparişlerim
           <span class="nav-badge hidden" data-my-orders-badge>0</span>
         </button>
+        <button type="button" class="nav-btn hidden" data-nav="admin" data-admin-only-nav>
+          Yönetici
+          <span class="nav-badge hidden" data-admin-orders-badge>0</span>
+        </button>
       </nav>
 
       <div class="header-right">
         <div id="header-shop-status" class="shop-status-chip">
           <span class="status-dot"></span>Atölye Açık
         </div>
+        <button type="button" id="header-auth-btn" class="header-auth-btn">
+          Giriş Yap
+        </button>
       </div>
     </div>
   </header>
@@ -46,22 +53,15 @@
     <div class="app-container">
 
       <!-- ====================================================
-           VIEW 1: SİPARİŞ VER (Sade, Sevimli & Kolay)
+           VIEW 1: SİPARİŞ VER (Sade, Sevimli & Akıllı Canlı Sahne)
            ==================================================== -->
       <section class="view-panel is-active" data-view="order" id="view-order">
 
-        <!-- Canlı Animasyonlu Mantı Fabrikası -->
-        <div class="workshop-preview-card">
-          <div class="workshop-preview-head">
-            <h1 class="workshop-preview-title">Hatçe Bacı Canlı Mantı Atölyesi</h1>
-            <div class="workshop-tabs" role="tablist">
-              <button type="button" class="workshop-tab-btn is-active" data-workshop-tab="factory">Tümü</button>
-              <button type="button" class="workshop-tab-btn" data-workshop-tab="hazirlaniyor">Teyzeler</button>
-              <button type="button" class="workshop-tab-btn" data-workshop-tab="paketlendi">Paketleme</button>
-              <button type="button" class="workshop-tab-btn" data-workshop-tab="yolda">Sevkiyat</button>
-            </div>
-          </div>
+        <!-- Akıllı Canlı Mantı Atölyesi: Aktif sipariş varsa son siparişin canlı aşaması, yoksa tüm üretim bandı -->
+        <div class="workshop-preview-card" id="home-workshop-card">
+          <div class="workshop-preview-head" id="home-workshop-head"></div>
           <div id="workshop-preview-stage" class="factory-stage-frame"></div>
+          <div id="home-active-order-bar" class="home-active-order-bar hidden"></div>
         </div>
 
         <div class="order-layout">
@@ -204,39 +204,19 @@
       </section>
 
       <!-- ====================================================
-           VIEW 3: GİZLİ YÖNETİCİ PANELİ (Logo'ya 5x Tıkla)
+           VIEW 3: OTOMATİK YÖNETİCİ PANELİ (Sadece buraktonoz@gmail.com)
            ==================================================== -->
       <section class="view-panel" data-view="admin" id="view-admin">
-
-        <!-- Google Sign-In Gate -->
-        <div id="admin-login-section" class="admin-login-wrap">
-          <div class="surface-card">
-            <div class="login-header">
-              <img src="assets/hatce-baci.jpg" alt="Hatçe Bacı Yönetici" class="login-avatar" />
-              <h2>Yönetici Girişi</h2>
-              <p>Firebase üzerinden canlı siparişleri ve hızlı site menüsünü yönetmek için yetkili Google hesabınızla giriş yapın.</p>
-            </div>
-
-            <div id="admin-auth-warning" class="closed-banner hidden" role="alert"></div>
-
-            <button type="button" id="admin-google-signin-btn" class="google-btn">
-              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
-              <span>Google ile Yönetici Girişi Yap</span>
-            </button>
-
-            <div id="admin-popup-fallback" class="hidden" style="margin-top:12px; text-align:center;">
-              <a id="admin-open-browser-link" href="#" target="_blank" rel="noopener noreferrer" class="btn-secondary">
-                Tarayıcıda Açıp Giriş Yap ↗
-              </a>
-            </div>
-
-            <button type="button" id="admin-back-btn" class="btn-secondary" style="width:100%; margin-top:12px;">
-              ← Müşteri Ekranına Dön
-            </button>
+        <div id="admin-unauthorized-box" class="admin-login-wrap hidden">
+          <div class="surface-card" style="text-align:center;">
+            <h2 class="section-title" style="margin-bottom:8px;">Yetkili Hesap Gerekli</h2>
+            <p style="font-size:0.88rem; color:var(--ink-secondary); margin:0 0 14px;">
+              Bu ekran yalnızca yetkili yönetici hesabı için görünür.
+            </p>
+            <button type="button" class="btn-secondary" data-nav="order">← Ana Sayfaya Dön</button>
           </div>
         </div>
 
-        <!-- Authenticated Admin Dashboard -->
         <div id="admin-dashboard-section" class="hidden">
           <div class="admin-topbar">
             <div>
@@ -251,6 +231,8 @@
               <button type="button" id="admin-logout-btn" class="btn-secondary">Çıkış Yap</button>
             </div>
           </div>
+
+          <div id="admin-auth-warning" class="closed-banner hidden" role="alert"></div>
 
           <div class="stats-grid">
             <div class="stat-card"><div class="stat-label">Aktif Sipariş</div><div id="stat-active-orders" class="stat-value accent">0</div></div>
@@ -314,14 +296,13 @@
             </div>
           </div>
         </div>
-
       </section>
 
     </div>
   </main>
 
-  <!-- Mobile Bottom Nav (Clean 2 Customer Tabs Only) -->
-  <nav class="mobile-nav" aria-label="Mobil menü">
+  <!-- Mobile Bottom Nav (2 tabs for customers; 3rd Admin tab appears automatically for buraktonoz@gmail.com) -->
+  <nav id="mobile-bottom-nav" class="mobile-nav" aria-label="Mobil menü">
     <button type="button" class="mobile-nav-btn is-active" data-nav="order">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
       <span>Sipariş Ver</span>
@@ -330,6 +311,11 @@
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
       <span>Siparişlerim</span>
       <span class="nav-badge hidden" data-my-orders-badge>0</span>
+    </button>
+    <button type="button" class="mobile-nav-btn hidden" data-nav="admin" data-admin-only-nav>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      <span>Yönetici</span>
+      <span class="nav-badge hidden" data-admin-orders-badge>0</span>
     </button>
   </nav>
 

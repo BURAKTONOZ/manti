@@ -49,6 +49,8 @@
 html {
   scroll-behavior: smooth;
   -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  overscroll-behavior-y: none;
 }
 
 body {
@@ -62,6 +64,7 @@ body {
   line-height: 1.55;
   min-height: 100vh;
   padding-bottom: 84px;
+  touch-action: manipulation;
 }
 
 @media (min-width: 768px) {
@@ -71,7 +74,7 @@ body {
 }
 
 img { max-width: 100%; display: block; }
-button, input { font-family: inherit; }
+button, input, a { font-family: inherit; touch-action: manipulation; }
 button { cursor: pointer; }
 
 .app-container {
@@ -82,7 +85,7 @@ button { cursor: pointer; }
 }
 
 /* ============================================================
-   Header (Clean, Customer-Only — Admin Hidden Behind 5x Logo Tap)
+   Header (Auto-reveals Admin tab only for buraktonoz@gmail.com)
    ============================================================ */
 
 .site-header {
@@ -99,7 +102,7 @@ button { cursor: pointer; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   min-height: 66px;
   padding: 8px 0;
 }
@@ -107,18 +110,19 @@ button { cursor: pointer; }
 .brand-lockup {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   background: none;
   border: none;
   padding: 2px 0;
   text-align: left;
   color: inherit;
   user-select: none;
+  min-width: 0;
 }
 
 .brand-avatar {
-  width: 44px;
-  height: 44px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
   object-fit: cover;
   border: 2px solid var(--border-strong);
@@ -128,14 +132,14 @@ button { cursor: pointer; }
 
 .brand-title {
   font-family: var(--font-display);
-  font-size: 1.15rem;
+  font-size: 1.1rem;
   font-weight: 700;
   line-height: 1.15;
   margin: 0;
 }
 
 .brand-sub {
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   color: var(--ink-secondary);
   margin: 2px 0 0;
 }
@@ -188,21 +192,26 @@ button { cursor: pointer; }
 .header-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .shop-status-chip {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 0.76rem;
+  gap: 6px;
+  font-size: 0.74rem;
   font-weight: 700;
-  padding: 6px 11px;
+  padding: 5px 10px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-soft);
   background: var(--brand-sage-soft);
   color: var(--brand-sage);
   white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+  .shop-status-chip { display: none; }
 }
 
 .shop-status-chip.is-closed {
@@ -217,7 +226,31 @@ button { cursor: pointer; }
   background: currentColor;
 }
 
-/* Mobile Bottom Nav (Only 2 Clean Customer Tabs) */
+.header-auth-btn {
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 6px 11px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+
+.header-auth-btn:hover {
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+  background: var(--brand-primary-soft);
+}
+
+.header-auth-btn.is-signed-in {
+  background: var(--brand-sage-soft);
+  border-color: rgba(53, 122, 87, 0.35);
+  color: var(--brand-sage);
+}
+
+/* Mobile Bottom Nav (2 cols for customers, 3 cols when admin signed in) */
 .mobile-nav {
   position: fixed;
   bottom: 0;
@@ -229,9 +262,13 @@ button { cursor: pointer; }
   border-top: 1px solid var(--border-soft);
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px));
-  gap: 8px;
+  padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
+  gap: 6px;
   box-shadow: 0 -6px 24px rgba(45, 30, 23, 0.06);
+}
+
+.mobile-nav.is-admin-nav {
+  grid-template-columns: repeat(3, 1fr);
 }
 
 @media (min-width: 768px) {
@@ -242,13 +279,13 @@ button { cursor: pointer; }
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   border: none;
   background: transparent;
   color: var(--ink-secondary);
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   font-weight: 700;
-  padding: 11px 8px;
+  padding: 10px 6px;
   border-radius: var(--radius-md);
   position: relative;
 }
@@ -256,6 +293,35 @@ button { cursor: pointer; }
 .mobile-nav-btn.is-active {
   color: var(--brand-primary);
   background: var(--brand-primary-soft);
+}
+
+/* Home Active Order Live Progress Strip */
+.home-active-order-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 16px;
+  background: var(--bg-page);
+  border-top: 1px solid var(--border-soft);
+}
+
+.home-progress-track {
+  flex: 1;
+  min-width: 140px;
+  height: 10px;
+  background: var(--bg-subtle);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+}
+
+.home-progress-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--brand-gold) 0%, var(--brand-primary) 70%, var(--brand-sage) 100%);
+  transition: width 0.55s ease;
 }
 
 /* ============================================================

@@ -1,5 +1,4 @@
 import {
-  ADMIN_EMAIL,
   DEFAULT_SHOP_CONFIG,
   ORDER_STAGES,
   PRODUCT_NAME,
@@ -50,22 +49,20 @@ function lsSet(key, val) {
 }
 
 const state = {
-  activeView: 'order', // 'order' | 'track' | 'admin' (admin hidden behind 5x logo tap)
+  activeView: 'order', // 'order' | 'track' | 'admin' (admin auto-revealed only for buraktonoz@gmail.com)
   shopConfig: { ...DEFAULT_SHOP_CONFIG, quickSites: [...DEFAULT_SHOP_CONFIG.quickSites] },
   selectedKilos: 1,
   workshopPreviewStage: 'factory',
+  homeWorkshopMode: 'auto', // 'auto' (active order if exists, else full line) | 'all' (force full line preview)
   submittingOrder: false,
 
   authUser: null,
+  welcomedAdmin: false,
   customerProfile: null,
   myOrders: [],
   selectedTrackCode: '',
   currentTipIdx: Math.floor(Math.random() * HATCE_COOKING_TIPS.length),
   popupBlocked: false,
-
-  // Secret 5-tap admin trigger
-  logoTapCount: 0,
-  logoTapTimer: null,
 
   // Admin state
   adminOrders: [],
@@ -112,6 +109,44 @@ function showToast(msg, variant = 'success') {
 }
 
 // ============================================================
+// Mobile Pinch-Zoom & Double-Tap Zoom Guard
+// ============================================================
+
+function initMobileZoomGuard() {
+  // Block iOS Safari pinch gestures
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach((evt) => {
+    document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+  });
+
+  // Block two-finger pinch zoom
+  document.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.touches && e.touches.length > 1) {
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+
+  // Block double-tap zoom on mobile browsers without blocking fast button clicks
+  let lastTouchEnd = 0;
+  document.addEventListener(
+    'touchend',
+    (e) => {
+      const now = Date.now();
+      const target = e.target;
+      const isInteractive = target && target.closest && target.closest('input, textarea, select, button, a');
+      if (now - lastTouchEnd <= 300 && !isInteractive) {
+        e.preventDefault();
+      }
+      lastTouchEnd = now;
+    },
+    { passive: false }
+  );
+}
+
+// ============================================================
 // Local Cache & Profile Prefill
 // ============================================================
 
@@ -152,38 +187,37 @@ function prefillOrderForm(profile) {
 }
 
 // ============================================================
-// Navigation & Secret 5-Tap Admin Trigger
+// Navigation
 // ============================================================
 
 function switchView(viewName) {
-  state.activeView = viewName;
+  if (viewName === 'admin' && !isAdminUser(state.authUser)) {
+    state.activeView = 'order';
+  } else {
+    state.activeView = viewName;
+  }
+
   document.querySelectorAll('.view-panel').forEach((panel) => {
-    panel.classList.toggle('is-active', panel.dataset.view === viewName);
+    panel.classList.toggle('is-active', panel.dataset.view === state.activeView);
   });
   document.querySelectorAll('[data-nav]').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.nav === viewName);
+    btn.classList.toggle('is-active', btn.dataset.nav === state.activeView);
   });
   renderAll();
   try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch {}
 }
 
-function handleSecretLogoTap() {
-  state.logoTapCount += 1;
-  clearTimeout(state.logoTapTimer);
+// ============================================================
+// Active Order Selector for Smart Home Workshop Card
+// ============================================================
 
-  if (state.logoTapCount >= 5) {
-    state.logoTapCount = 0;
-    showToast('Yönetici paneli açıldı.', 'accent');
-    switchView('admin');
-    return;
+function getLatestActiveOrderForHome() {
+  const myActive = state.myOrders.find((o) => o.status !== 'teslim');
+  if (myActive) return myActive;
+  if (isAdminUser(state.authUser)) {
+    return state.adminOrders.find((o) => o.status !== 'teslim') || null;
   }
-
-  state.logoTapTimer = setTimeout(() => {
-    if (state.logoTapCount === 1 && state.activeView !== 'order') {
-      switchView('order');
-    }
-    state.logoTapCount = 0;
-  }, 1600);
+  return null;
 }
 
 // ============================================================
@@ -192,6 +226,8 @@ function handleSecretLogoTap() {
 
 function renderHeader() {
   const { shopOpen, pricePerKg } = state.shopConfig;
+  const isAuthAdmin = isAdminUser(state.authUser);
+
   const chip = document.getElementById('header-shop-status');
   if (chip) {
     chip.classList.toggle('is-closed', !shopOpen);
@@ -201,16 +237,113 @@ function renderHeader() {
   const sub = document.getElementById('brand-price-sub');
   if (sub) sub.textContent = `El açması pişmemiş mantı • ${fmtTry(pricePerKg)}/kg`;
 
+  // Auto-reveal Admin nav ONLY when buraktonoz@gmail.com is signed in
+  document.querySelectorAll('[data-admin-only-nav]').forEach((el) => {
+    el.classList.toggle('hidden', !isAuthAdmin);
+  });
+  document.getElementById('mobile-bottom-nav')?.classList.toggle('is-admin-nav', isAuthAdmin);
+
+  // Header auth button
+  const authBtn = document.getElementById('header-auth-btn');
+  if (authBtn) {
+    if (!state.authUser) {
+      authBtn.textContent = 'Giriş Yap';
+      authBtn.classList.remove('is-signed-in');
+    } else if (isAuthAdmin) {
+      authBtn.textContent = 'Yönetici ✓';
+      authBtn.classList.add('is-signed-in');
+    } else {
+      const first = (state.customerProfile?.name || state.authUser.displayName || 'Hesabım').split(' ')[0];
+      authBtn.textContent = first;
+      authBtn.classList.add('is-signed-in');
+    }
+  }
+
+  // Badges
   const activeMine = state.myOrders.filter((o) => o.status !== 'teslim').length;
   document.querySelectorAll('[data-my-orders-badge]').forEach((b) => {
     b.textContent = activeMine;
     b.classList.toggle('hidden', activeMine === 0);
   });
+
+  const activeAdmin = state.adminOrders.filter((o) => o.status !== 'teslim').length;
+  document.querySelectorAll('[data-admin-orders-badge]').forEach((b) => {
+    b.textContent = activeAdmin;
+    b.classList.toggle('hidden', !isAuthAdmin || activeAdmin === 0);
+  });
+}
+
+function renderHomeWorkshopCard() {
+  const headEl = document.getElementById('home-workshop-head');
+  const stageEl = document.getElementById('workshop-preview-stage');
+  const barEl = document.getElementById('home-active-order-bar');
+  if (!headEl || !stageEl || !barEl) return;
+
+  const activeOrder = getLatestActiveOrderForHome();
+  const showActiveOrder = Boolean(activeOrder && state.homeWorkshopMode !== 'all');
+
+  if (showActiveOrder) {
+    const stageObj = ORDER_STAGES.find((s) => s.key === activeOrder.status) || ORDER_STAGES[0];
+    headEl.innerHTML = `
+      <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+        <h1 class="workshop-preview-title">Canlı Siparişiniz: #${esc(activeOrder.code)}</h1>
+        <span class="status-badge status-${esc(stageObj.key)}">${esc(stageObj.label)}</span>
+      </div>
+      <div class="workshop-tabs" role="tablist">
+        <button type="button" class="workshop-tab-btn is-active" data-home-mode="auto">Siparişim</button>
+        <button type="button" class="workshop-tab-btn" data-home-mode="all">Tüm Bant</button>
+      </div>
+    `;
+
+    const sceneKey = stageObj.key;
+    if (stageEl.dataset.renderedStage !== `order:${sceneKey}`) {
+      stageEl.innerHTML = getFactorySceneSvg(sceneKey);
+      stageEl.dataset.renderedStage = `order:${sceneKey}`;
+    }
+
+    barEl.classList.remove('hidden');
+    barEl.innerHTML = `
+      <div style="font-size:0.82rem; font-weight:700; color:var(--ink-primary);">
+        ${fmtKg(activeOrder.kilos)} • ${esc(activeOrder.siteName)}
+        <span style="color:var(--ink-secondary); font-weight:600;"> (${esc(stageObj.etaText)})</span>
+      </div>
+      <div class="home-progress-track" aria-label="Sipariş ilerlemesi">
+        <div class="home-progress-fill" style="width:${stageObj.progress}%;"></div>
+      </div>
+      <button type="button" class="btn-secondary" data-open-active-code="${esc(activeOrder.code)}" style="padding:6px 11px; font-size:0.77rem;">
+        Detay &amp; İpuçları →
+      </button>
+    `;
+  } else {
+    const backToActiveBtn = activeOrder
+      ? `<button type="button" class="workshop-tab-btn" data-home-mode="auto" style="border-color:var(--brand-sage); color:var(--brand-sage);">Aktif Siparişim</button>`
+      : '';
+
+    headEl.innerHTML = `
+      <h1 class="workshop-preview-title">Hatçe Bacı Canlı Mantı Atölyesi</h1>
+      <div class="workshop-tabs" role="tablist">
+        ${backToActiveBtn}
+        <button type="button" class="workshop-tab-btn ${state.workshopPreviewStage === 'factory' ? 'is-active' : ''}" data-workshop-tab="factory">Tüm Bant</button>
+        <button type="button" class="workshop-tab-btn ${state.workshopPreviewStage === 'hazirlaniyor' ? 'is-active' : ''}" data-workshop-tab="hazirlaniyor">Teyzeler</button>
+        <button type="button" class="workshop-tab-btn ${state.workshopPreviewStage === 'paketlendi' ? 'is-active' : ''}" data-workshop-tab="paketlendi">Paketleme</button>
+        <button type="button" class="workshop-tab-btn ${state.workshopPreviewStage === 'yolda' ? 'is-active' : ''}" data-workshop-tab="yolda">Sevkiyat</button>
+      </div>
+    `;
+
+    if (stageEl.dataset.renderedStage !== `preview:${state.workshopPreviewStage}`) {
+      stageEl.innerHTML = getFactorySceneSvg(state.workshopPreviewStage);
+      stageEl.dataset.renderedStage = `preview:${state.workshopPreviewStage}`;
+    }
+
+    barEl.classList.add('hidden');
+  }
 }
 
 function renderOrderView() {
   const { pricePerKg, shopOpen, quickSites } = state.shopConfig;
   const total = state.selectedKilos * pricePerKg;
+
+  renderHomeWorkshopCard();
 
   document.getElementById('shop-closed-banner')?.classList.toggle('hidden', shopOpen);
   const submitBtn = document.getElementById('order-submit-btn');
@@ -221,15 +354,6 @@ function renderOrderView() {
 
   const heroCap = document.getElementById('hero-price-caption');
   if (heroCap) heroCap.textContent = `Sadece taze pişmemiş el mantısı • ${fmtTry(pricePerKg)} / kg`;
-
-  const previewStage = document.getElementById('workshop-preview-stage');
-  if (previewStage && previewStage.dataset.renderedStage !== state.workshopPreviewStage) {
-    previewStage.innerHTML = getFactorySceneSvg(state.workshopPreviewStage);
-    previewStage.dataset.renderedStage = state.workshopPreviewStage;
-  }
-  document.querySelectorAll('[data-workshop-tab]').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.dataset.workshopTab === state.workshopPreviewStage);
-  });
 
   const presetsEl = document.getElementById('weight-presets');
   if (presetsEl) {
@@ -282,11 +406,11 @@ function renderTrackerView() {
       accessSlot.innerHTML = `
         <div style="background:var(--bg-page); border:1px solid var(--border-soft); border-radius:var(--radius-md); padding:14px;">
           <p style="margin:0 0 10px; font-size:0.88rem; color:var(--ink-secondary);">
-            Siparişlerinizi ve kayıtlı telefon bilgilerinizi güvenli şekilde görmek için şifre oluşturmadan <strong>tek tıkla Google</strong> ile bağlanın:
+            Siparişlerinizi ve kayıtlı bilgilerinizi görmek için şifre oluşturmadan <strong>tek tıkla Google</strong> ile bağlanın:
           </p>
           <button type="button" id="customer-google-signin-btn" class="google-btn">
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
-            <span>Google ile Tek Tıkla Siparişlerimi Gör</span>
+            <span>Google ile Tek Tıkla Giriş Yap</span>
           </button>
           ${popupLinkHtml}
         </div>
@@ -300,7 +424,7 @@ function renderTrackerView() {
             <strong>${esc(displayLabel)}</strong>
             <span style="color:var(--ink-secondary);">${esc(phoneLabel)}</span>
           </div>
-          <button type="button" class="btn-secondary" id="customer-signout-btn" style="padding:5px 10px; font-size:0.76rem;">Hesap Değiştir</button>
+          <button type="button" class="btn-secondary" id="customer-signout-btn" style="padding:5px 10px; font-size:0.76rem;">Çıkış Yap</button>
         </div>
         <div>
           <label for="code-find-input" class="field-label" style="display:block; margin-bottom:6px; color:var(--ink-secondary);">
@@ -443,11 +567,10 @@ function renderTrackerView() {
 }
 
 // ============================================================
-// Hidden Admin View (5x Logo Tap -> buraktonoz@gmail.com)
+// Auto-Detected Admin View (buraktonoz@gmail.com only)
 // ============================================================
 
 function attachScopedListeners() {
-  // Customer own orders listener
   if (unsubMyOrders) {
     unsubMyOrders();
     unsubMyOrders = null;
@@ -475,14 +598,22 @@ function attachScopedListeners() {
     });
   }
 
-  // Admin listeners (strictly gated on verified buraktonoz@gmail.com)
   const okAdmin = isAdminUser(state.authUser);
   if (!okAdmin) {
+    state.welcomedAdmin = false;
     if (unsubAdminOrders) { unsubAdminOrders(); unsubAdminOrders = null; }
     if (unsubAdminCustomers) { unsubAdminCustomers(); unsubAdminCustomers = null; }
     state.adminOrders = [];
     state.adminCustomers = [];
+    if (state.activeView === 'admin') {
+      switchView('order');
+    }
     return;
+  }
+
+  if (!state.welcomedAdmin) {
+    state.welcomedAdmin = true;
+    showToast('Hoş geldiniz! Yönetici sekmesi otomatik açıldı.', 'success');
   }
 
   if (!unsubAdminOrders) {
@@ -490,7 +621,7 @@ function attachScopedListeners() {
       (list) => {
         state.adminOrders = list;
         state.adminError = '';
-        renderAdminView();
+        renderAll();
       },
       (errInfo) => {
         state.adminError = errInfo.error;
@@ -507,19 +638,16 @@ function attachScopedListeners() {
 }
 
 function renderAdminView() {
-  const loginSection = document.getElementById('admin-login-section');
+  const unauthBox = document.getElementById('admin-unauthorized-box');
   const dashSection = document.getElementById('admin-dashboard-section');
   const isAuthAdmin = isAdminUser(state.authUser);
 
-  if (loginSection) loginSection.classList.toggle('hidden', isAuthAdmin);
+  if (unauthBox) unauthBox.classList.toggle('hidden', isAuthAdmin);
   if (dashSection) dashSection.classList.toggle('hidden', !isAuthAdmin);
 
   const authWarn = document.getElementById('admin-auth-warning');
   if (authWarn) {
-    if (state.authUser && !isAuthAdmin) {
-      authWarn.textContent = `Bu hesap (${state.authUser.email}) yetkili yönetici değil. Lütfen ${ADMIN_EMAIL} ile giriş yapın.`;
-      authWarn.classList.remove('hidden');
-    } else if (state.adminError) {
+    if (state.adminError) {
       authWarn.textContent = state.adminError;
       authWarn.classList.remove('hidden');
     } else {
@@ -700,7 +828,6 @@ async function ensureSignedIn() {
       code === 'auth/unauthorized-domain'
     ) {
       state.popupBlocked = true;
-      document.getElementById('admin-popup-fallback')?.classList.remove('hidden');
       renderTrackerView();
     }
     showToast('Google girişi tamamlanamadı. Lütfen tekrar deneyin.', 'accent');
@@ -735,7 +862,6 @@ async function handleOrderSubmit(e) {
     return;
   }
 
-  // Deferred 1-tap Google sign-in on first order save
   const user = await ensureSignedIn();
   if (!user) return;
 
@@ -762,6 +888,7 @@ async function handleOrderSubmit(e) {
       blockFlat: order.blockFlat
     };
     state.selectedTrackCode = order.code;
+    state.homeWorkshopMode = 'auto';
     saveLocalCache();
 
     noteEl.value = '';
@@ -798,14 +925,46 @@ async function handleFindOrderCode() {
 }
 
 function initEvents() {
-  document.getElementById('brand-logo-btn')?.addEventListener('click', handleSecretLogoTap);
+  document.getElementById('header-auth-btn')?.addEventListener('click', async () => {
+    if (!state.authUser) {
+      const user = await ensureSignedIn();
+      if (user && isAdminUser(user)) {
+        switchView('admin');
+      }
+      return;
+    }
+    if (isAdminUser(state.authUser)) {
+      switchView('admin');
+    } else {
+      switchView('track');
+    }
+  });
 
   document.addEventListener('click', async (e) => {
     const nav = e.target.closest('[data-nav]');
     if (nav) { switchView(nav.dataset.nav); return; }
 
+    const hm = e.target.closest('[data-home-mode]');
+    if (hm) {
+      state.homeWorkshopMode = hm.dataset.homeMode;
+      renderHomeWorkshopCard();
+      return;
+    }
+
+    const openAct = e.target.closest('[data-open-active-code]');
+    if (openAct) {
+      state.selectedTrackCode = openAct.dataset.openActiveCode;
+      saveLocalCache();
+      switchView('track');
+      return;
+    }
+
     const wt = e.target.closest('[data-workshop-tab]');
-    if (wt) { state.workshopPreviewStage = wt.dataset.workshopTab; renderOrderView(); return; }
+    if (wt) {
+      state.workshopPreviewStage = wt.dataset.workshopTab;
+      renderHomeWorkshopCard();
+      return;
+    }
 
     const kb = e.target.closest('[data-kilo-val]');
     if (kb) { state.selectedKilos = Number(kb.dataset.kiloVal); renderOrderView(); return; }
@@ -826,7 +985,8 @@ function initEvents() {
     }
 
     if (e.target.closest('#customer-google-signin-btn')) {
-      await ensureSignedIn();
+      const user = await ensureSignedIn();
+      if (user && isAdminUser(user)) switchView('admin');
       return;
     }
 
@@ -924,17 +1084,11 @@ function initEvents() {
   document.getElementById('order-submit-btn')?.addEventListener('click', handleOrderSubmit);
   document.getElementById('order-form')?.addEventListener('submit', handleOrderSubmit);
 
-  document.getElementById('admin-google-signin-btn')?.addEventListener('click', async () => {
-    await ensureSignedIn();
-  });
-
   document.getElementById('admin-logout-btn')?.addEventListener('click', async () => {
     await signOutUser();
     showToast('Yönetici oturumu kapatıldı.', 'accent');
     switchView('order');
   });
-
-  document.getElementById('admin-back-btn')?.addEventListener('click', () => switchView('order'));
 
   document.getElementById('admin-shop-toggle')?.addEventListener('click', async () => {
     const nextOpen = !state.shopConfig.shopOpen;
@@ -988,6 +1142,7 @@ function initEvents() {
 }
 
 function boot() {
+  initMobileZoomGuard();
   loadLocalCache();
   initEvents();
 
@@ -1012,9 +1167,6 @@ function boot() {
       renderTrackerView();
     }
   }, 14000);
-
-  const openLink = document.getElementById('admin-open-browser-link');
-  if (openLink) openLink.href = window.location.href;
 
   renderAll();
 }

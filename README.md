@@ -4,4 +4,4 @@ El açması taze pişmemiş ev mantısı sipariş ve canlı atölye takip uygula
 
 - **Canlı Site:** https://buraktonoz.com/manti/
 - **Firebase Projesi:** `hatce-baci-manti` (Firestore + Google Auth)
-- **Gizli Yönetici Paneli:** Üstteki ana logoya arka arkaya **5 kez** tıklayarak açılır (`buraktonoz@gmail.com`).
+- **Yönetici Paneli:** `buraktonoz@gmail.com` Google hesabıyla giriş yapıldığında `Yönetici` sekmesi otomatik olarak görünür; diğer kullanıcılara tamamen gizlidir.
