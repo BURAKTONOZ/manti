@@ -1123,4 +1123,620 @@ button { cursor: pointer; }
 .anim-cloud-2 { animation: cloudDrift 7s ease-in-out 1.2s infinite; }
 .anim-exhaust { animation: exhaustPuff 1.1s ease-out infinite; }
 
+/* ============================================================
+   2-Step Minimal Mantı Showcase, Smart Checkout & Transitions
+   ============================================================ */
+
+.order-stepper-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1.5px solid var(--border-soft);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 6px 13px 6px 7px;
+  border-radius: var(--radius-pill);
+  transition: all 0.22s ease;
+  box-shadow: var(--shadow-sm);
+}
+
+.step-pill-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  font-size: 0.74rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.22s ease;
+}
+
+.step-pill.is-active {
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+  background: var(--brand-primary-soft);
+}
+
+.step-pill.is-active .step-pill-num {
+  background: var(--brand-primary);
+  color: #FFFDF9;
+}
+
+.step-pill.is-done {
+  border-color: rgba(53, 122, 87, 0.4);
+  color: var(--brand-sage);
+  background: var(--brand-sage-soft);
+}
+
+.step-pill.is-done .step-pill-num {
+  background: var(--brand-sage);
+  color: #FFFDF9;
+}
+
+.step-pill-line {
+  width: 34px;
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--border-soft);
+  position: relative;
+  overflow: hidden;
+}
+
+.step-pill-line::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--brand-sage), var(--brand-primary));
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.35s cubic-bezier(0.34, 1.3, 0.64, 1);
+}
+
+.step-pill-line.is-filled::after {
+  transform: scaleX(1);
+}
+
+.order-step-pane {
+  display: none;
+}
+
+.order-step-pane.is-active {
+  display: block;
+  animation: stepReveal 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes stepReveal {
+  from { opacity: 0; transform: translateY(14px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Step 1: Boutique Mantı Showcase Grid */
+.showcase-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+  align-items: stretch;
+}
+
+@media (min-width: 820px) {
+  .showcase-grid {
+    grid-template-columns: 1.05fr 1fr;
+    gap: 22px;
+  }
+}
+
+.manti-hero-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+}
+
+.manti-hero-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: #2D1E17;
+  flex: 1;
+}
+
+@media (max-width: 520px) {
+  .manti-hero-media {
+    aspect-ratio: 16 / 11;
+  }
+}
+
+.manti-hero-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.7s ease;
+}
+
+.manti-hero-card:hover .manti-hero-photo {
+  transform: scale(1.03);
+}
+
+.manti-hero-badges {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hero-pill-fresh {
+  background: rgba(255, 253, 249, 0.94);
+  backdrop-filter: blur(8px);
+  color: var(--ink-primary);
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  box-shadow: 0 4px 14px rgba(45, 30, 23, 0.16);
+}
+
+.hero-pill-price {
+  background: var(--brand-primary);
+  color: #FFFDF9;
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 700;
+  padding: 6px 13px;
+  border-radius: var(--radius-pill);
+  box-shadow: 0 6px 16px rgba(196, 69, 43, 0.36);
+}
+
+.manti-hero-scrim {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 36px 16px 14px;
+  background: linear-gradient(180deg, rgba(45, 30, 23, 0) 0%, rgba(45, 30, 23, 0.78) 65%, rgba(45, 30, 23, 0.92) 100%);
+  color: #FFFDF9;
+}
+
+.manti-hero-heading {
+  font-family: var(--font-display);
+  font-size: clamp(1.28rem, 3.2vw, 1.55rem);
+  font-weight: 700;
+  margin: 0 0 3px;
+  line-height: 1.18;
+}
+
+.manti-hero-desc {
+  margin: 0;
+  font-size: 0.8rem;
+  color: rgba(255, 253, 249, 0.9);
+  line-height: 1.4;
+}
+
+.promise-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 11px 12px;
+  background: linear-gradient(180deg, #FFFDF9 0%, #FAF4EC 100%);
+  border-top: 1px solid var(--border-soft);
+}
+
+.promise-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 2px;
+  font-size: 0.73rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  padding: 5px 4px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+}
+
+.promise-icon {
+  font-size: 1rem;
+  line-height: 1.1;
+}
+
+/* Interactive Mantı Pouch Tray */
+.kilo-showcase-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.manti-tray-box {
+  background: linear-gradient(135deg, #FFF9F0 0%, #FBE9E3 100%);
+  border: 1.5px solid rgba(196, 69, 43, 0.18);
+  border-radius: var(--radius-md);
+  padding: 10px 12px 9px;
+  margin-bottom: 13px;
+  text-align: center;
+}
+
+.manti-tray-visual {
+  width: 100%;
+  min-height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.manti-tray-svg {
+  width: 100%;
+  max-width: 310px;
+  height: auto;
+  display: block;
+}
+
+.manti-tray-mood {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+@keyframes mantiDropIn {
+  0% { opacity: 0; transform: translateY(-20px) scale(0.72); }
+  65% { opacity: 1; transform: translateY(3px) scale(1.06); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.manti-pouch-drop {
+  animation: mantiDropIn 0.38s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+@keyframes pricePop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+.is-price-pop {
+  animation: pricePop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.step1-saved-hint {
+  margin: 10px 0 0;
+  text-align: center;
+  font-size: 0.77rem;
+  font-weight: 700;
+  color: var(--brand-sage);
+  background: var(--brand-sage-soft);
+  border: 1px solid rgba(53, 122, 87, 0.24);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+}
+
+/* Step 2: Smart Checkout & Saved Address Card */
+.checkout-shell {
+  max-width: 660px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.checkout-mini-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.checkout-mini-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.checkout-mini-qty {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.checkout-mini-price {
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--brand-primary);
+  background: var(--brand-primary-soft);
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+}
+
+.saved-address-card {
+  background: linear-gradient(135deg, #F1F9F5 0%, #FFFDF9 100%);
+  border: 1.5px solid rgba(53, 122, 87, 0.34);
+  border-radius: var(--radius-md);
+  padding: 14px 15px;
+  margin-bottom: 14px;
+}
+
+.saved-address-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.saved-address-badge {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--brand-sage);
+  background: var(--brand-sage-soft);
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+}
+
+.btn-link-edit {
+  border: none;
+  background: transparent;
+  color: var(--brand-primary);
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+}
+
+.btn-link-edit:hover {
+  background: var(--brand-primary-soft);
+}
+
+.saved-address-name {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+
+.saved-address-lines {
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+  margin-top: 3px;
+  line-height: 1.45;
+}
+
+.saved-back-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+
+/* ============================================================
+   Bouncing Mantı & Flour Wave Page Transition Curtain (~420ms)
+   ============================================================ */
+
+.manti-transition-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.16s ease, visibility 0.16s ease;
+}
+
+.manti-transition-curtain.is-active {
+  opacity: 1;
+  visibility: visible;
+}
+
+.manti-transition-veil {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 251, 244, 0.95) 0%, rgba(250, 244, 236, 0.92) 70%, rgba(251, 233, 227, 0.88) 100%);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.manti-transition-hero {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.manti-hop-svg {
+  width: 96px;
+  height: 80px;
+}
+
+.manti-transition-curtain.is-active .manti-hop-body {
+  animation: mantiArcHop 0.42s cubic-bezier(0.34, 1.45, 0.64, 1) forwards;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.manti-transition-curtain.is-active .manti-hop-shadow {
+  animation: mantiShadowPulse 0.42s ease-in-out forwards;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.manti-transition-curtain.is-active .flour-spark {
+  animation: flourSparkPop 0.42s ease-out forwards;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.manti-transition-caption {
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--brand-primary);
+  letter-spacing: 0.01em;
+}
+
+@keyframes mantiArcHop {
+  0% { transform: translateY(10px) scale(0.86, 1.12) rotate(-8deg); }
+  45% { transform: translateY(-20px) scale(1.06, 0.95) rotate(6deg); }
+  80% { transform: translateY(2px) scale(1.08, 0.9) rotate(-2deg); }
+  100% { transform: translateY(0) scale(1, 1) rotate(0deg); }
+}
+
+@keyframes mantiShadowPulse {
+  0%, 100% { transform: scaleX(1); opacity: 0.16; }
+  45% { transform: scaleX(0.55); opacity: 0.08; }
+}
+
+@keyframes flourSparkPop {
+  0% { opacity: 0; transform: scale(0.3); }
+  50% { opacity: 1; transform: scale(1.25); }
+  100% { opacity: 0; transform: scale(0.7) translateY(-10px); }
+}
+
+/* ============================================================
+   Order Confirmation Mantı Confetti & Hatçe Bacı Celebration
+   ============================================================ */
+
+.manti-celebration-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.25s ease, visibility 0.25s ease;
+  background: rgba(45, 30, 23, 0.24);
+  backdrop-filter: blur(4px);
+}
+
+.manti-celebration-overlay.is-active {
+  opacity: 1;
+  visibility: visible;
+}
+
+.manti-confetti-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confetti-manti {
+  position: absolute;
+  top: -40px;
+  animation: mantiConfettiFall var(--dur, 1.5s) cubic-bezier(0.2, 0.7, 0.35, 1) var(--delay, 0s) forwards;
+}
+
+@keyframes mantiConfettiFall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(0.7);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift, 24px), 102vh, 0) rotate(var(--rot, 360deg)) scale(1.05);
+  }
+}
+
+.manti-celebration-card {
+  position: relative;
+  z-index: 2;
+  width: min(92vw, 350px);
+  background: linear-gradient(160deg, #FFFDF9 0%, #FDF3DF 100%);
+  border: 2px solid rgba(196, 69, 43, 0.3);
+  border-radius: 26px;
+  padding: 22px 20px;
+  text-align: center;
+  box-shadow: 0 22px 54px rgba(45, 30, 23, 0.22);
+  transform: scale(0.88);
+  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.manti-celebration-overlay.is-active .manti-celebration-card {
+  transform: scale(1);
+}
+
+.celebration-avatar {
+  width: 84px;
+  height: 84px;
+  margin: 0 auto 8px;
+}
+
+.celebration-kicker {
+  display: inline-block;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--brand-sage);
+  background: var(--brand-sage-soft);
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  margin-bottom: 6px;
+}
+
+.celebration-title {
+  font-family: var(--font-display);
+  font-size: 1.24rem;
+  margin: 0 0 4px;
+  color: var(--ink-primary);
+  line-height: 1.22;
+}
+
+.celebration-sub {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .manti-transition-curtain,
+  .manti-celebration-overlay,
+  .order-step-pane.is-active,
+  .manti-pouch-drop,
+  .is-price-pop {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 .hidden { display: none !important; }

@@ -15,6 +15,49 @@
 
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
+  <!-- Zıplayan Mantı & Un Dalgası Sayfa Geçiş Perdesi -->
+  <div id="manti-transition-curtain" class="manti-transition-curtain" aria-hidden="true">
+    <div class="manti-transition-veil"></div>
+    <div class="manti-transition-hero">
+      <svg class="manti-hop-svg" viewBox="0 0 110 92" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <!-- Flour sparkles -->
+        <circle class="flour-spark spark-1" cx="18" cy="28" r="3.5" fill="#E8C69B"/>
+        <circle class="flour-spark spark-2" cx="92" cy="22" r="4" fill="#F2D7B6"/>
+        <circle class="flour-spark spark-3" cx="84" cy="70" r="3" fill="#E8C69B"/>
+        <circle class="flour-spark spark-4" cx="24" cy="68" r="2.6" fill="#C4452B" opacity="0.55"/>
+        <!-- Ground shadow -->
+        <ellipse class="manti-hop-shadow" cx="55" cy="82" rx="22" ry="5" fill="#2D1E17" opacity="0.14"/>
+        <!-- Cute pinched Turkish mantı dumpling -->
+        <g class="manti-hop-body">
+          <path d="M22 52 C22 32, 38 18, 55 18 C72 18, 88 32, 88 52 C88 66, 76 74, 55 74 C34 74, 22 66, 22 52 Z" fill="#FFF3DC" stroke="#C79963" stroke-width="3"/>
+          <!-- Pinched top corners -->
+          <path d="M38 24 Q55 8 72 24" fill="#FBE5BE" stroke="#C79963" stroke-width="2.6" stroke-linecap="round"/>
+          <path d="M46 21 Q55 13 64 21" stroke="#C4452B" stroke-width="2.4" stroke-linecap="round" opacity="0.7"/>
+          <!-- Cute rosy face -->
+          <circle cx="44" cy="48" r="3.2" fill="#2D1E17"/>
+          <circle cx="66" cy="48" r="3.2" fill="#2D1E17"/>
+          <circle cx="45.2" cy="46.8" r="1.1" fill="#FFFFFF"/>
+          <circle cx="67.2" cy="46.8" r="1.1" fill="#FFFFFF"/>
+          <ellipse cx="36.5" cy="54" rx="4.5" ry="2.6" fill="#F29E8E" opacity="0.65"/>
+          <ellipse cx="73.5" cy="54" rx="4.5" ry="2.6" fill="#F29E8E" opacity="0.65"/>
+          <path d="M49 55 Q55 61 61 55" stroke="#2D1E17" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+        </g>
+      </svg>
+      <span id="manti-transition-caption" class="manti-transition-caption">Hatçe Bacı Atölyesi</span>
+    </div>
+  </div>
+
+  <!-- Sipariş Onayı Mantı Konfetisi & Hatçe Bacı Kutlama Balonu -->
+  <div id="manti-celebration-overlay" class="manti-celebration-overlay" aria-hidden="true">
+    <div id="manti-confetti-layer" class="manti-confetti-layer"></div>
+    <div class="manti-celebration-card">
+      <div id="celebration-hatce-avatar" class="celebration-avatar"></div>
+      <div class="celebration-kicker">Siparişin Alındı!</div>
+      <h3 id="celebration-title" class="celebration-title">Siparişin defterime yazıldı kuzum!</h3>
+      <p id="celebration-sub" class="celebration-sub">Canlı üretim takibine geçiliyor…</p>
+    </div>
+  </div>
+
   <!-- Header -->
   <header class="site-header">
     <div class="app-container header-inner">
@@ -53,7 +96,7 @@
     <div class="app-container">
 
       <!-- ====================================================
-           VIEW 1: SİPARİŞ VER (Sade, Sevimli & Akıllı Canlı Sahne)
+           VIEW 1: SİPARİŞ VER (2 Adımlı Minimal Mantı Vitrini)
            ==================================================== -->
       <section class="view-panel is-active" data-view="order" id="view-order">
 
@@ -64,36 +107,76 @@
           <div id="home-active-order-bar" class="home-active-order-bar hidden"></div>
         </div>
 
-        <div class="order-layout">
+        <div id="shop-closed-banner" class="closed-banner hidden">
+          Hatçe Bacı Mantı Atölyesi şu an geçici olarak siparişe kapalıdır. Çok yakında yeniden açılacağız!
+        </div>
 
-          <!-- Kolay Sipariş Kartı -->
-          <div class="surface-card">
-            <div class="card-title-row">
-              <h2 class="section-title">Hemen Sipariş Ver</h2>
-              <span class="step-tag">Kolay &amp; Hızlı</span>
-            </div>
+        <!-- Minimal 2-Adımlı İlerleme Çubuğu -->
+        <div id="order-stepper-bar" class="order-stepper-bar" aria-label="Sipariş adımları">
+          <button type="button" class="step-pill is-active" data-order-step="1" id="step-pill-1">
+            <span class="step-pill-num">1</span>
+            <span>Mantını Seç</span>
+          </button>
+          <span class="step-pill-line" id="step-pill-line" aria-hidden="true"></span>
+          <button type="button" class="step-pill" data-order-step="2" id="step-pill-2">
+            <span class="step-pill-num">2</span>
+            <span>Teslimat &amp; Onay</span>
+          </button>
+        </div>
 
-            <div id="shop-closed-banner" class="closed-banner hidden">
-              Hatçe Bacı Mantı Atölyesi şu an geçici olarak siparişe kapalıdır. Çok yakında yeniden açılacağız!
-            </div>
+        <form id="order-form" novalidate>
 
-            <div class="raw-product-banner">
-              <div>
-                <span class="raw-product-title">El Açması Pişmemiş Ev Mantısı</span>
-                <span class="raw-product-sub">%100 dana kıymalı, günlük taze çiğ mantı</span>
-              </div>
-              <span id="raw-unit-price-badge" class="raw-price-badge">950 ₺ / kg</span>
-            </div>
+          <!-- ADIM 1: MANTI VİTRİNİ & KİLO SEÇİMİ (Sade, İştah Açıcı, Formsuz) -->
+          <div id="order-step-1" class="order-step-pane is-active">
+            <div class="showcase-grid">
 
-            <form id="order-form" novalidate>
-              <!-- 1. Kilo -->
-              <div class="form-section">
-                <div class="form-section-label">
-                  <span>1. Kaç Kilo İstersiniz?</span>
-                  <span id="serving-hint" class="form-section-hint">≈ 3-4 kişilik</span>
+              <!-- Mantı Vitrin Kartı -->
+              <div class="manti-hero-card">
+                <div class="manti-hero-media">
+                  <img src="assets/hero-manti.jpg" alt="El açması taze pişmemiş ev mantısı" class="manti-hero-photo" />
+                  <div class="manti-hero-badges">
+                    <span class="hero-pill-fresh">✦ Günlük Taze • Pişmemiş</span>
+                    <span id="raw-unit-price-badge" class="hero-pill-price">950 ₺ / kg</span>
+                  </div>
+                  <div class="manti-hero-scrim">
+                    <h2 class="manti-hero-heading">El Açması Ev Mantısı</h2>
+                    <p id="hero-price-caption" class="manti-hero-desc">
+                      %100 dana kıymalı, incecik elde açılmış taze çiğ mantı • 950 ₺ / kg
+                    </p>
+                  </div>
                 </div>
+                <div class="promise-strip">
+                  <div class="promise-item">
+                    <span class="promise-icon">🥟</span>
+                    <span>El Açması Çiğ</span>
+                  </div>
+                  <div class="promise-item">
+                    <span class="promise-icon">🥩</span>
+                    <span>%100 Dana Kıyma</span>
+                  </div>
+                  <div class="promise-item">
+                    <span class="promise-icon">❄️</span>
+                    <span>Siteye Soğuk Teslim</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Canlı Kilo & Mantı Bohçası Seçici -->
+              <div class="surface-card kilo-showcase-card">
+                <div class="card-title-row" style="margin-bottom:10px;">
+                  <h2 class="section-title">Kaç Kilo İstersiniz?</h2>
+                  <span id="serving-hint" class="step-tag">≈ 3-4 kişilik</span>
+                </div>
+
+                <!-- Canlı Mantı Tepsisi / Bohça Animasyonu -->
+                <div class="manti-tray-box" aria-live="polite">
+                  <div id="manti-tray-visual" class="manti-tray-visual"></div>
+                  <p id="manti-tray-mood" class="manti-tray-mood">Sıcacık akşam yemeği için ideal</p>
+                </div>
+
                 <div id="weight-presets" class="weight-presets"></div>
-                <div class="weight-stepper-bar">
+
+                <div class="weight-stepper-bar" style="margin-bottom:14px;">
                   <span style="font-size:0.83rem; font-weight:700; color:var(--ink-secondary);">Kilo Artır / Azalt</span>
                   <div class="stepper-controls">
                     <button type="button" id="weight-minus-btn" class="stepper-btn" aria-label="1 kilo azalt">−</button>
@@ -101,86 +184,110 @@
                     <button type="button" id="weight-plus-btn" class="stepper-btn" aria-label="1 kilo artır">+</button>
                   </div>
                 </div>
+
+                <div class="order-summary-bar" style="margin-bottom:12px;">
+                  <div>
+                    <span class="summary-label">Seçilen Mantı</span>
+                    <span id="step1-summary-detail" class="summary-detail">1 kg × 950 ₺ • El Açması Pişmemiş</span>
+                  </div>
+                  <span id="step1-summary-total" class="summary-total">950 ₺</span>
+                </div>
+
+                <button type="button" id="go-step-2-btn" class="btn-primary btn-continue">
+                  <span id="go-step-2-label">Teslimata Geç — 950 ₺ →</span>
+                </button>
+
+                <p id="step1-saved-hint" class="step1-saved-hint hidden">
+                  ✨ Kayıtlı adresiniz hazır — sonraki adımda tek dokunuşla onaylayabilirsiniz!
+                </p>
               </div>
 
-              <!-- 2. Teslimat Bilgileri -->
-              <div class="form-section">
-                <div class="form-section-label">
-                  <span>2. Teslimat Bilgileriniz</span>
-                </div>
-
-                <div class="field-grid two-col" style="margin-bottom:11px;">
-                  <div class="field-group">
-                    <label for="input-customer-name" class="field-label">Ad Soyad <span class="req-star">*</span></label>
-                    <input type="text" id="input-customer-name" class="text-input" placeholder="Örn. Ayşe Yılmaz" required />
-                  </div>
-                  <div class="field-group">
-                    <label for="input-phone" class="field-label">Telefon Numarası <span class="req-star">*</span></label>
-                    <input type="tel" id="input-phone" class="text-input" placeholder="05XX XXX XX XX" required />
-                  </div>
-                </div>
-
-                <div class="field-group" style="margin-bottom:10px;">
-                  <label for="input-site-name" class="field-label">Site İsmi <span class="req-star">*</span></label>
-                  <input type="text" id="input-site-name" class="text-input" placeholder="Site seçin veya yazın..." required />
-                  <div id="quick-sites" class="quick-sites"></div>
-                </div>
-
-                <div class="field-grid two-col">
-                  <div class="field-group">
-                    <label for="input-block-flat" class="field-label">Blok / Daire No</label>
-                    <input type="text" id="input-block-flat" class="text-input" placeholder="Örn. B Blok, Daire 8" />
-                  </div>
-                  <div class="field-group">
-                    <label for="input-note" class="field-label">Sipariş Notu</label>
-                    <input type="text" id="input-note" class="text-input" placeholder="İsteğe bağlı notunuz..." />
-                  </div>
-                </div>
-              </div>
-
-              <div class="order-summary-bar">
-                <div>
-                  <span class="summary-label">Seçilen Sipariş</span>
-                  <span id="summary-detail" class="summary-detail">1 kg × 950 ₺ • El Açması Pişmemiş Ev Mantısı</span>
-                </div>
-                <span id="summary-total" class="summary-total">950 ₺</span>
-              </div>
-
-              <button type="button" id="order-submit-btn" class="btn-primary">
-                <span id="order-submit-label">Siparişi Gönder — 950 ₺</span>
-              </button>
-            </form>
-          </div>
-
-          <!-- Sade Ürün Fotoğrafı & Bilgi Kartı -->
-          <div class="side-hero-card">
-            <img src="assets/hero-manti.jpg" alt="El açması taze pişmemiş ev mantısı" class="side-hero-photo" />
-            <div class="side-hero-body">
-              <h2 class="section-title" style="font-size:1.15rem; margin-bottom:6px;">Günlük Taze El Açması</h2>
-              <p id="hero-price-caption" style="font-size:0.86rem; color:var(--ink-secondary); margin:0;">
-                Sadece taze pişmemiş el mantısı • 950 ₺ / kg
-              </p>
-              <div class="trust-list">
-                <div class="trust-item">
-                  <span class="trust-value">%100 Çiğ</span>
-                  <span class="trust-label">Pişirmeye hazır</span>
-                </div>
-                <div class="trust-item">
-                  <span class="trust-value">Canlı Takip</span>
-                  <span class="trust-label">Anlık durum</span>
-                </div>
-                <div class="trust-item">
-                  <span class="trust-value">Siteye Teslim</span>
-                  <span class="trust-label">Soğuk zincir</span>
-                </div>
-              </div>
-              <button type="button" class="btn-secondary" data-nav="track" style="width:100%; margin-top:14px;">
-                Siparişlerimi Takip Et →
-              </button>
             </div>
           </div>
 
-        </div>
+          <!-- ADIM 2: AKILLI TESLİMAT & ONAY (Hafızadan Otomatik veya Sade Form) -->
+          <div id="order-step-2" class="order-step-pane">
+            <div class="checkout-shell">
+
+              <!-- Seçilen Sipariş Mini Özeti & Geri Dön -->
+              <div class="checkout-mini-bar">
+                <button type="button" id="back-step-1-btn" class="btn-secondary" style="padding:7px 12px;">
+                  ← Geri
+                </button>
+                <div class="checkout-mini-info">
+                  <span id="checkout-mini-qty" class="checkout-mini-qty">1 kg El Açması Mantı</span>
+                  <span id="checkout-mini-price" class="checkout-mini-price">950 ₺</span>
+                </div>
+              </div>
+
+              <div class="surface-card">
+                <div class="card-title-row">
+                  <h2 class="section-title">Teslimat &amp; Onay</h2>
+                  <span class="step-tag">Son Adım</span>
+                </div>
+
+                <!-- Kayıtlı Müşteri Hızlı Adres Kartı (İlk siparişten sonra otomatik gelir) -->
+                <div id="saved-address-card" class="saved-address-card hidden">
+                  <div class="saved-address-top">
+                    <span class="saved-address-badge">✓ Kayıtlı Bilgileriniz</span>
+                    <button type="button" id="edit-saved-address-btn" class="btn-link-edit">Düzenle</button>
+                  </div>
+                  <div id="saved-address-name" class="saved-address-name"></div>
+                  <div id="saved-address-lines" class="saved-address-lines"></div>
+                </div>
+
+                <!-- Tam Teslimat Formu (İlk siparişte veya Düzenle'ye basınca açılır) -->
+                <div id="delivery-fields-wrap">
+                  <div id="saved-back-row" class="saved-back-row hidden">
+                    <button type="button" id="cancel-edit-address-btn" class="btn-link-edit">← Kayıtlı Özete Dön</button>
+                  </div>
+
+                  <div class="field-grid two-col" style="margin-bottom:11px;">
+                    <div class="field-group">
+                      <label for="input-customer-name" class="field-label">Ad Soyad <span class="req-star">*</span></label>
+                      <input type="text" id="input-customer-name" class="text-input" placeholder="Örn. Ayşe Yılmaz" required />
+                    </div>
+                    <div class="field-group">
+                      <label for="input-phone" class="field-label">Telefon Numarası <span class="req-star">*</span></label>
+                      <input type="tel" id="input-phone" class="text-input" placeholder="05XX XXX XX XX" required />
+                    </div>
+                  </div>
+
+                  <div class="field-group" style="margin-bottom:10px;">
+                    <label for="input-site-name" class="field-label">Site İsmi <span class="req-star">*</span></label>
+                    <input type="text" id="input-site-name" class="text-input" placeholder="Site seçin veya yazın..." required />
+                    <div id="quick-sites" class="quick-sites"></div>
+                  </div>
+
+                  <div class="field-group" style="margin-bottom:11px;">
+                    <label for="input-block-flat" class="field-label">Blok / Daire No</label>
+                    <input type="text" id="input-block-flat" class="text-input" placeholder="Örn. B Blok, Daire 8" />
+                  </div>
+                </div>
+
+                <!-- Sipariş Notu (Her iki modda da kolayca eklenebilir) -->
+                <div class="field-group" style="margin-bottom:16px;">
+                  <label for="input-note" class="field-label">Sipariş Notu (İsteğe Bağlı)</label>
+                  <input type="text" id="input-note" class="text-input" placeholder="Örn. Zile basmadan kapıya bırakabilirsiniz..." />
+                </div>
+
+                <div class="order-summary-bar">
+                  <div>
+                    <span class="summary-label">Ödenecek Tutar</span>
+                    <span id="summary-detail" class="summary-detail">1 kg × 950 ₺ • El Açması Pişmemiş Ev Mantısı</span>
+                  </div>
+                  <span id="summary-total" class="summary-total">950 ₺</span>
+                </div>
+
+                <button type="button" id="order-submit-btn" class="btn-primary">
+                  <span id="order-submit-label">Siparişi Onayla — 950 ₺</span>
+                </button>
+              </div>
+
+            </div>
+          </div>
+
+        </form>
       </section>
 
       <!-- ====================================================

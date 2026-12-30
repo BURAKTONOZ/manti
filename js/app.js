@@ -76,6 +76,9 @@ function consumePendingAuthCtx() {
 
 const state = {
   activeView: 'order', // 'order' | 'track' | 'admin' (admin auto-revealed only for buraktonoz@gmail.com)
+  orderStep: 1, // 1: Mantı Vitrini & Kilo | 2: Akıllı Teslimat & Onay
+  editingAddress: false,
+  lastTrayKilos: 0,
   shopConfig: { ...DEFAULT_SHOP_CONFIG, quickSites: [...DEFAULT_SHOP_CONFIG.quickSites] },
   selectedKilos: 1,
   workshopPreviewStage: 'factory',
@@ -103,6 +106,9 @@ const state = {
 let unsubMyOrders = null;
 let unsubAdminOrders = null;
 let unsubAdminCustomers = null;
+let transitionSwapTimer = null;
+let transitionEndTimer = null;
+let celebrationTimer = null;
 let resolveShopConfigReady = null;
 const shopConfigReady = new Promise((resolve) => {
   resolveShopConfigReady = resolve;
@@ -205,6 +211,17 @@ function saveLocalCache() {
   }
 }
 
+function hasCompleteSavedProfile() {
+  const p = state.customerProfile;
+  if (!p) return false;
+  const normPhone = normalizePhone(p.phone);
+  return (
+    String(p.name || '').trim().length >= 2 &&
+    /^[0-9]{10,12}$/.test(normPhone) &&
+    String(p.siteName || '').trim().length >= 2
+  );
+}
+
 function prefillOrderForm(profile) {
   if (!profile) return;
   const nameEl = document.getElementById('input-customer-name');
@@ -218,10 +235,93 @@ function prefillOrderForm(profile) {
 }
 
 // ============================================================
+// Playful Bouncing Mantı Transitions & Order Celebration
+// ============================================================
+
+function prefersReducedMotion() {
+  try {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+}
+
+function playMantiTransition(caption, swapFn) {
+  const curtain = document.getElementById('manti-transition-curtain');
+  const capEl = document.getElementById('manti-transition-caption');
+  if (!curtain || prefersReducedMotion()) {
+    swapFn();
+    return;
+  }
+
+  clearTimeout(transitionSwapTimer);
+  clearTimeout(transitionEndTimer);
+
+  if (capEl) capEl.textContent = caption || 'Hatçe Bacı Atölyesi';
+  curtain.classList.remove('is-active');
+  // Force reflow so SVG hop animation replays cleanly on rapid transitions
+  void curtain.offsetWidth;
+  curtain.classList.add('is-active');
+
+  transitionSwapTimer = setTimeout(() => {
+    swapFn();
+  }, 175);
+
+  transitionEndTimer = setTimeout(() => {
+    curtain.classList.remove('is-active');
+  }, 430);
+}
+
+function playOrderCelebration(orderCode, onDone) {
+  const overlay = document.getElementById('manti-celebration-overlay');
+  const confettiLayer = document.getElementById('manti-confetti-layer');
+  const avatarEl = document.getElementById('celebration-hatce-avatar');
+  const subEl = document.getElementById('celebration-sub');
+
+  if (!overlay || prefersReducedMotion()) {
+    if (onDone) onDone();
+    return;
+  }
+
+  clearTimeout(celebrationTimer);
+
+  if (avatarEl && !avatarEl.innerHTML) {
+    avatarEl.innerHTML = getAnimatedHatceTipAvatarSvg();
+  }
+  if (subEl) {
+    subEl.textContent = `Sipariş #${orderCode} • Canlı üretim takibine geçiliyor…`;
+  }
+
+  if (confettiLayer) {
+    const miniMantiSvg = `<svg width="28" height="22" viewBox="0 0 36 28" fill="none"><path d="M4 18 C4 9, 11 4, 18 4 C25 4, 32 9, 32 18 C32 24, 26 26, 18 26 C10 26, 4 24, 4 18 Z" fill="#FFF3DC" stroke="#C79963" stroke-width="2"/><path d="M12 7 Q18 1 24 7" stroke="#C4452B" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+    const sparkleSvg = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 1 L9.8 6.2 L15 8 L9.8 9.8 L8 15 L6.2 9.8 L1 8 L6.2 6.2 Z" fill="#D68A27"/></svg>`;
+    let pieces = '';
+    for (let i = 0; i < 18; i += 1) {
+      const left = Math.round(5 + (i * 5.2) + ((i % 3) * 2));
+      const delay = (i % 6) * 0.08;
+      const dur = 1.25 + (i % 4) * 0.18;
+      const drift = (i % 2 === 0 ? 1 : -1) * (18 + (i % 5) * 10);
+      const rot = (i % 2 === 0 ? 1 : -1) * (180 + (i % 4) * 90);
+      const icon = i % 3 === 0 ? sparkleSvg : miniMantiSvg;
+      pieces += `<div class="confetti-manti" style="left:${left}%; --delay:${delay}s; --dur:${dur}s; --drift:${drift}px; --rot:${rot}deg;">${icon}</div>`;
+    }
+    confettiLayer.innerHTML = pieces;
+  }
+
+  overlay.classList.add('is-active');
+
+  celebrationTimer = setTimeout(() => {
+    overlay.classList.remove('is-active');
+    if (confettiLayer) confettiLayer.innerHTML = '';
+    if (onDone) onDone();
+  }, 1500);
+}
+
+// ============================================================
 // Navigation
 // ============================================================
 
-function switchView(viewName) {
+function applyViewSwitch(viewName) {
   if (viewName === 'admin' && !isAdminUser(state.authUser)) {
     state.activeView = 'order';
   } else {
@@ -236,6 +336,48 @@ function switchView(viewName) {
   });
   renderAll();
   try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch {}
+}
+
+function switchView(viewName, { animate = true } = {}) {
+  const target = viewName === 'admin' && !isAdminUser(state.authUser) ? 'order' : viewName;
+  if (!animate || target === state.activeView) {
+    applyViewSwitch(target);
+    return;
+  }
+
+  const captions = {
+    order: 'Mantı Vitrini Açılıyor…',
+    track: 'Canlı Takip Açılıyor…',
+    admin: 'Yönetim Paneli Açılıyor…'
+  };
+  playMantiTransition(captions[target] || 'Hatçe Bacı Atölyesi', () => {
+    applyViewSwitch(target);
+  });
+}
+
+function setOrderStep(stepNum, { animate = true } = {}) {
+  const nextStep = stepNum === 2 ? 2 : 1;
+  if (state.orderStep === nextStep && state.activeView === 'order') return;
+
+  const doSwap = () => {
+    state.orderStep = nextStep;
+    if (nextStep === 2 && hasCompleteSavedProfile()) {
+      prefillOrderForm(state.customerProfile);
+    }
+    renderOrderView();
+    const stepper = document.getElementById('order-stepper-bar');
+    if (stepper) {
+      try { stepper.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch {}
+    }
+  };
+
+  if (!animate) {
+    doSwap();
+    return;
+  }
+
+  const caption = nextStep === 2 ? 'Teslimat Adımına Geçiliyor…' : 'Mantı Vitrinine Dönülüyor…';
+  playMantiTransition(caption, doSwap);
 }
 
 // ============================================================
@@ -373,21 +515,125 @@ function renderHomeWorkshopCard() {
   }
 }
 
+function getKiloMoodText(kg) {
+  if (kg <= 1) return 'Sıcacık akşam yemeği için ideal 🥟';
+  if (kg === 2) return 'Aile sofralarının en sevilen seçimi ✨';
+  if (kg === 3) return 'Misafirli bereketli büyük sofra 💛';
+  if (kg <= 5) return 'Hem bu akşam hem buzluğa taze stok ❄️';
+  return 'Kalabalık şölen ve davet sofrası 🎉';
+}
+
+function renderMantiTrayVisual(kilos) {
+  const visualEl = document.getElementById('manti-tray-visual');
+  const moodEl = document.getElementById('manti-tray-mood');
+  if (moodEl) moodEl.textContent = getKiloMoodText(kilos);
+  if (!visualEl) return;
+
+  if (state.lastTrayKilos === kilos && visualEl.innerHTML) return;
+  const prevKilos = state.lastTrayKilos;
+  state.lastTrayKilos = kilos;
+
+  const maxVisible = kilos > 6 ? 5 : kilos;
+  const extraCount = kilos > 6 ? kilos - 5 : 0;
+  const totalSlots = maxVisible + (extraCount > 0 ? 1 : 0);
+  const spacing = 46;
+  const startX = 160 - ((totalSlots - 1) * spacing) / 2;
+
+  let pouchesSvg = '';
+  for (let i = 0; i < maxVisible; i += 1) {
+    const x = Math.round(startX + i * spacing);
+    const shouldDrop = i >= prevKilos || prevKilos === 0;
+    const delayMs = prevKilos === 0 ? i * 55 : Math.max(0, (i - prevKilos) * 55);
+    const animClass = shouldDrop ? 'manti-pouch-drop' : '';
+    const delayStyle = shouldDrop ? `style="animation-delay:${delayMs}ms;"` : '';
+    pouchesSvg += `
+      <g transform="translate(${x}, 40)">
+        <g class="${animClass}" ${delayStyle}>
+          <!-- Kraft 1 kg Mantı Bohça Paketi -->
+          <rect x="-18" y="-22" width="36" height="40" rx="8" fill="#F5DFC2" stroke="#B98752" stroke-width="1.8"/>
+          <path d="M-18 -13 Q0 -19 18 -13" fill="none" stroke="#C4452B" stroke-width="2.4" stroke-linecap="round"/>
+          <!-- Cute mini mantı emblem on pouch -->
+          <path d="M-9 2 C-9 -4, -4 -7, 0 -7 C4 -7, 9 -4, 9 2 C9 6, 5 8, 0 8 C-5 8, -9 6, -9 2 Z" fill="#FFFDF9" stroke="#C79963" stroke-width="1.4"/>
+          <path d="M-4 -5 Q0 -9 4 -5" stroke="#C4452B" stroke-width="1.2" stroke-linecap="round" fill="none"/>
+          <text x="0" y="15" text-anchor="middle" font-size="7.5" font-weight="800" fill="#685247" font-family="Plus Jakarta Sans, sans-serif">1 KG</text>
+        </g>
+      </g>
+    `;
+  }
+
+  if (extraCount > 0) {
+    const ex = Math.round(startX + maxVisible * spacing);
+    pouchesSvg += `
+      <g transform="translate(${ex}, 40)">
+        <g class="manti-pouch-drop">
+          <circle cx="0" cy="-2" r="18" fill="#C4452B" stroke="#FFFDF9" stroke-width="2"/>
+          <text x="0" y="2" text-anchor="middle" font-size="11" font-weight="800" fill="#FFFDF9" font-family="Plus Jakarta Sans, sans-serif">+${extraCount}</text>
+        </g>
+      </g>
+    `;
+  }
+
+  visualEl.innerHTML = `
+    <svg class="manti-tray-svg" viewBox="0 0 320 78" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${kilos} kilogram mantı paketi">
+      <!-- Wooden tray base -->
+      <ellipse cx="160" cy="65" rx="146" ry="9" fill="#E3CEB4"/>
+      <path d="M18 62 Q160 74 302 62 L294 70 Q160 80 26 70 Z" fill="#C69E72"/>
+      <!-- Soft flour sparkles -->
+      <circle cx="28" cy="20" r="2.2" fill="#D68A27" opacity="0.45"/>
+      <circle cx="292" cy="18" r="2.6" fill="#C4452B" opacity="0.35"/>
+      <circle cx="160" cy="8" r="2" fill="#D68A27" opacity="0.4"/>
+      ${pouchesSvg}
+    </svg>
+  `;
+}
+
+function pulseStep1Total() {
+  const el = document.getElementById('step1-summary-total');
+  if (!el) return;
+  el.classList.remove('is-price-pop');
+  void el.offsetWidth;
+  el.classList.add('is-price-pop');
+}
+
 function renderOrderView() {
   const { pricePerKg, shopOpen, quickSites } = state.shopConfig;
   const total = state.selectedKilos * pricePerKg;
+  const isStep2 = state.orderStep === 2;
+  const hasSaved = hasCompleteSavedProfile();
 
   renderHomeWorkshopCard();
+  renderMantiTrayVisual(state.selectedKilos);
 
   document.getElementById('shop-closed-banner')?.classList.toggle('hidden', shopOpen);
-  const submitBtn = document.getElementById('order-submit-btn');
-  if (submitBtn) submitBtn.disabled = !shopOpen || state.submittingOrder;
 
+  // 2-step indicator & panes
+  const pill1 = document.getElementById('step-pill-1');
+  const pill2 = document.getElementById('step-pill-2');
+  const pillLine = document.getElementById('step-pill-line');
+  const step1Pane = document.getElementById('order-step-1');
+  const step2Pane = document.getElementById('order-step-2');
+
+  if (pill1) {
+    pill1.classList.toggle('is-active', !isStep2);
+    pill1.classList.toggle('is-done', isStep2);
+    const num1 = pill1.querySelector('.step-pill-num');
+    if (num1) num1.textContent = isStep2 ? '✓' : '1';
+  }
+  if (pill2) {
+    pill2.classList.toggle('is-active', isStep2);
+  }
+  if (pillLine) {
+    pillLine.classList.toggle('is-filled', isStep2);
+  }
+  if (step1Pane) step1Pane.classList.toggle('is-active', !isStep2);
+  if (step2Pane) step2Pane.classList.toggle('is-active', isStep2);
+
+  // Step 1 showcase & kilo controls
   const unitBadge = document.getElementById('raw-unit-price-badge');
   if (unitBadge) unitBadge.textContent = `${fmtTry(pricePerKg)} / kg`;
 
   const heroCap = document.getElementById('hero-price-caption');
-  if (heroCap) heroCap.textContent = `Sadece taze pişmemiş el mantısı • ${fmtTry(pricePerKg)} / kg`;
+  if (heroCap) heroCap.textContent = `%100 dana kıymalı, incecik elde açılmış taze çiğ mantı • ${fmtTry(pricePerKg)} / kg`;
 
   const presetsEl = document.getElementById('weight-presets');
   if (presetsEl) {
@@ -397,6 +643,55 @@ function renderOrderView() {
         <span class="kilo-chip-sub">${fmtTry(kg * pricePerKg)}</span>
       </button>
     `).join('');
+  }
+
+  document.getElementById('stepper-value').textContent = fmtKg(state.selectedKilos);
+  document.getElementById('serving-hint').textContent = `≈ ${state.selectedKilos * 3}-${state.selectedKilos * 4} kişilik`;
+  document.getElementById('weight-minus-btn').disabled = state.selectedKilos <= 1;
+  document.getElementById('weight-plus-btn').disabled = state.selectedKilos >= 20;
+
+  const s1Detail = document.getElementById('step1-summary-detail');
+  if (s1Detail) s1Detail.textContent = `${fmtKg(state.selectedKilos)} × ${fmtTry(pricePerKg)} • El Açması Pişmemiş`;
+  const s1Total = document.getElementById('step1-summary-total');
+  if (s1Total) s1Total.textContent = fmtTry(total);
+
+  const goStep2Btn = document.getElementById('go-step-2-btn');
+  const goStep2Label = document.getElementById('go-step-2-label');
+  if (goStep2Btn) goStep2Btn.disabled = !shopOpen;
+  if (goStep2Label) {
+    goStep2Label.textContent = shopOpen
+      ? `Teslimata Geç — ${fmtTry(total)} →`
+      : 'Atölye Şu An Siparişe Kapalı';
+  }
+
+  const savedHint = document.getElementById('step1-saved-hint');
+  if (savedHint) savedHint.classList.toggle('hidden', !hasSaved);
+
+  // Step 2 mini bar + smart saved address vs form
+  const miniQty = document.getElementById('checkout-mini-qty');
+  const miniPrice = document.getElementById('checkout-mini-price');
+  if (miniQty) miniQty.textContent = `${fmtKg(state.selectedKilos)} El Açması Mantı`;
+  if (miniPrice) miniPrice.textContent = fmtTry(total);
+
+  const showSavedCard = hasSaved && !state.editingAddress;
+  const savedCardEl = document.getElementById('saved-address-card');
+  const fieldsWrapEl = document.getElementById('delivery-fields-wrap');
+  const savedBackRow = document.getElementById('saved-back-row');
+
+  if (savedCardEl) savedCardEl.classList.toggle('hidden', !showSavedCard);
+  if (fieldsWrapEl) fieldsWrapEl.classList.toggle('hidden', showSavedCard);
+  if (savedBackRow) savedBackRow.classList.toggle('hidden', !(hasSaved && state.editingAddress));
+
+  if (showSavedCard && state.customerProfile) {
+    const p = state.customerProfile;
+    const nameOut = document.getElementById('saved-address-name');
+    const linesOut = document.getElementById('saved-address-lines');
+    if (nameOut) {
+      nameOut.textContent = `${p.name} • ${formatPhoneDisplay(p.phone)}`;
+    }
+    if (linesOut) {
+      linesOut.textContent = `🏠 ${p.siteName}${p.blockFlat ? ` — ${p.blockFlat}` : ''}`;
+    }
   }
 
   const quickSitesEl = document.getElementById('quick-sites');
@@ -410,18 +705,17 @@ function renderOrderView() {
       .join('');
   }
 
-  document.getElementById('stepper-value').textContent = fmtKg(state.selectedKilos);
-  document.getElementById('serving-hint').textContent = `≈ ${state.selectedKilos * 3}-${state.selectedKilos * 4} kişilik`;
-  document.getElementById('weight-minus-btn').disabled = state.selectedKilos <= 1;
-  document.getElementById('weight-plus-btn').disabled = state.selectedKilos >= 20;
   document.getElementById('summary-detail').textContent = `${fmtKg(state.selectedKilos)} × ${fmtTry(pricePerKg)} • ${PRODUCT_NAME}`;
   document.getElementById('summary-total').textContent = fmtTry(total);
+
+  const submitBtn = document.getElementById('order-submit-btn');
+  if (submitBtn) submitBtn.disabled = !shopOpen || state.submittingOrder;
 
   const labelEl = document.getElementById('order-submit-label');
   if (labelEl) {
     if (!shopOpen) labelEl.textContent = 'Atölye Şu An Siparişe Kapalı';
     else if (state.submittingOrder) labelEl.textContent = 'Siparişiniz Gönderiliyor...';
-    else labelEl.textContent = `Siparişi Gönder — ${fmtTry(total)}`;
+    else labelEl.textContent = `Siparişi Onayla — ${fmtTry(total)}`;
   }
 }
 
@@ -884,12 +1178,17 @@ async function submitOrderPayload(user, payload) {
     };
     state.selectedTrackCode = order.code;
     state.homeWorkshopMode = 'auto';
+    state.orderStep = 1;
+    state.editingAddress = false;
     saveLocalCache();
 
     const noteEl = document.getElementById('input-note');
     if (noteEl) noteEl.value = '';
-    showToast(`Siparişiniz alındı! Kodunuz: #${order.code}`, 'success');
-    switchView('track');
+
+    playOrderCelebration(order.code, () => {
+      switchView('track', { animate: false });
+      showToast(`Siparişiniz alındı! Kodunuz: #${order.code}`, 'success');
+    });
   } catch (err) {
     showToast(err?.message || 'Sipariş gönderilirken bir hata oluştu.', 'accent');
   } finally {
@@ -906,21 +1205,33 @@ async function handleOrderSubmit(e) {
     return;
   }
 
+  // If user pressed Enter while still on Step 1, smoothly advance to Step 2
+  if (state.orderStep === 1) {
+    setOrderStep(2);
+    return;
+  }
+
   const nameEl = document.getElementById('input-customer-name');
   const phoneEl = document.getElementById('input-phone');
   const siteEl = document.getElementById('input-site-name');
   const blockEl = document.getElementById('input-block-flat');
   const noteEl = document.getElementById('input-note');
 
-  const name = nameEl.value.trim();
-  const normPhone = normalizePhone(phoneEl.value);
-  const site = siteEl.value.trim();
+  const usingSavedCard = hasCompleteSavedProfile() && !state.editingAddress;
+  const name = usingSavedCard ? String(state.customerProfile.name || '').trim() : nameEl.value.trim();
+  const normPhone = normalizePhone(usingSavedCard ? state.customerProfile.phone : phoneEl.value);
+  const site = usingSavedCard ? String(state.customerProfile.siteName || '').trim() : siteEl.value.trim();
+  const blockFlat = usingSavedCard ? String(state.customerProfile.blockFlat || '').trim() : blockEl.value;
 
-  nameEl.classList.toggle('is-error', name.length < 2);
-  phoneEl.classList.toggle('is-error', !/^[0-9]{10,12}$/.test(normPhone));
-  siteEl.classList.toggle('is-error', site.length < 2);
+  if (!usingSavedCard) {
+    nameEl.classList.toggle('is-error', name.length < 2);
+    phoneEl.classList.toggle('is-error', !/^[0-9]{10,12}$/.test(normPhone));
+    siteEl.classList.toggle('is-error', site.length < 2);
+  }
 
   if (name.length < 2 || !/^[0-9]{10,12}$/.test(normPhone) || site.length < 2) {
+    state.editingAddress = true;
+    renderOrderView();
     showToast('Lütfen Ad Soyad, geçerli Telefon Numarası ve Site İsmi girin.', 'accent');
     return;
   }
@@ -929,7 +1240,7 @@ async function handleOrderSubmit(e) {
     customerName: name,
     phone: normPhone,
     siteName: site,
-    blockFlat: blockEl.value,
+    blockFlat,
     note: noteEl.value,
     kilos: state.selectedKilos
   };
@@ -976,9 +1287,10 @@ async function handleAuthBridgeReturn() {
     if (res.error) {
       if (pendingCtx?.pendingOrder) {
         restorePendingOrderFields(pendingCtx.pendingOrder);
+        state.orderStep = 2;
       }
       if (pendingCtx?.returnView && pendingCtx.returnView !== 'admin') {
-        switchView(pendingCtx.returnView);
+        switchView(pendingCtx.returnView, { animate: false });
       }
       if (res.error !== 'cancelled') {
         showToast('Google girişi tamamlanamadı. Lütfen tekrar deneyin.', 'accent');
@@ -1000,12 +1312,12 @@ async function handleAuthBridgeReturn() {
     }
 
     if (isAdminUser(user)) {
-      switchView('admin');
+      switchView('admin', { animate: false });
       return;
     }
 
     if (pendingCtx?.returnView && pendingCtx.returnView !== 'admin') {
-      switchView(pendingCtx.returnView);
+      switchView(pendingCtx.returnView, { animate: false });
     } else {
       renderAll();
     }
@@ -1059,7 +1371,51 @@ function initEvents() {
 
   document.addEventListener('click', async (e) => {
     const nav = e.target.closest('[data-nav]');
-    if (nav) { switchView(nav.dataset.nav); return; }
+    if (nav) {
+      if (nav.dataset.nav === 'order') {
+        state.orderStep = 1;
+      }
+      switchView(nav.dataset.nav);
+      return;
+    }
+
+    const stepBtn = e.target.closest('[data-order-step]');
+    if (stepBtn) {
+      const targetStep = Number(stepBtn.dataset.orderStep);
+      if (targetStep === 2 && !state.shopConfig.shopOpen) {
+        showToast('Atölye şu an siparişe kapalı.', 'accent');
+        return;
+      }
+      setOrderStep(targetStep);
+      return;
+    }
+
+    if (e.target.closest('#go-step-2-btn')) {
+      if (!state.shopConfig.shopOpen) {
+        showToast('Atölye şu an siparişe kapalı.', 'accent');
+        return;
+      }
+      setOrderStep(2);
+      return;
+    }
+
+    if (e.target.closest('#back-step-1-btn')) {
+      setOrderStep(1);
+      return;
+    }
+
+    if (e.target.closest('#edit-saved-address-btn')) {
+      state.editingAddress = true;
+      prefillOrderForm(state.customerProfile);
+      renderOrderView();
+      return;
+    }
+
+    if (e.target.closest('#cancel-edit-address-btn')) {
+      state.editingAddress = false;
+      renderOrderView();
+      return;
+    }
 
     const hm = e.target.closest('[data-home-mode]');
     if (hm) {
@@ -1084,7 +1440,12 @@ function initEvents() {
     }
 
     const kb = e.target.closest('[data-kilo-val]');
-    if (kb) { state.selectedKilos = Number(kb.dataset.kiloVal); renderOrderView(); return; }
+    if (kb) {
+      state.selectedKilos = Number(kb.dataset.kiloVal);
+      renderOrderView();
+      pulseStep1Total();
+      return;
+    }
 
     const qs = e.target.closest('[data-quick-site]');
     if (qs) {
@@ -1192,10 +1553,12 @@ function initEvents() {
   document.getElementById('weight-minus-btn')?.addEventListener('click', () => {
     state.selectedKilos = Math.max(1, state.selectedKilos - 1);
     renderOrderView();
+    pulseStep1Total();
   });
   document.getElementById('weight-plus-btn')?.addEventListener('click', () => {
     state.selectedKilos = Math.min(20, state.selectedKilos + 1);
     renderOrderView();
+    pulseStep1Total();
   });
 
   document.getElementById('order-submit-btn')?.addEventListener('click', handleOrderSubmit);
