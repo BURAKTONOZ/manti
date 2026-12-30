@@ -1,0 +1,193 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection config (doc ID: 'shop'):
+//     pricePerKg: number (50..10000), shopOpen: bool,
+//     quickSites: list<string> (size 1..30), updatedAt: timestamp
+// - Collection orders (doc ID: high-entropy order code 'HB-XXXXXXXX'):
+//     code: string (^HB-[A-Z0-9]{8,12}$, matches doc ID, immutable),
+//     ownerId: string (matches request.auth.uid on create, immutable),
+//     customerName: string (size 2..80), phone: string (^[0-9]{10,12}$),
+//     siteName: string (size 2..100), blockFlat: string (size 0..60),
+//     note: string (size 0..240), productName: string (size 2..80),
+//     kilos: int (1..50), unitPricePerKg: number (authoritative from config/shop or 950),
+//     totalPrice: number (kilos * unitPricePerKg),
+//     status: string (alindi|hazirlaniyor|paketlendi|yolda|teslim),
+//     timeline: map (allowed stage keys only, each string size 4..20),
+//     createdAt: timestamp (immutable, == request.time on create),
+//     updatedAt: timestamp (== request.time on create/update)
+// - Collection customers (doc ID: user's auth UID):
+//     uid: string (matches doc ID & request.auth.uid on create, immutable),
+//     name: string (size 2..80), phone: string (^[0-9]{10,12}$),
+//     siteName: string (size 2..100), blockFlat: string (size 0..60),
+//     updatedAt: timestamp (== request.time on create/update)
+//
+// Access Matrix:
+// - config/shop: get -> public storefront catalog; list/create/update -> Admin only; delete -> denied.
+// - orders/{orderCode}: get/list -> owner (resource.data.ownerId == request.auth.uid) or Admin;
+//     create -> authenticated owner with authoritative price/open check & status == 'alindi';
+//     update/delete -> Admin only.
+// - customers/{userId}: get/create/update/delete -> owner (request.auth.uid == userId) or Admin;
+//     list -> Admin only.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated()
+        && 'email' in request.auth.token
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email == 'buraktonoz@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidPhone(val) {
+      return val is string && val.matches('^[0-9]{10,12}$');
+    }
+
+    function isValidOrderCode(val) {
+      return val is string && val.matches('^HB-[A-Z0-9]{8,12}$');
+    }
+
+    function isValidStage(val) {
+      return val is string && (
+        val == 'alindi'
+        || val == 'hazirlaniyor'
+        || val == 'paketlendi'
+        || val == 'yolda'
+        || val == 'teslim'
+      );
+    }
+
+    function isValidTimeStr(val) {
+      return val is string && val.size() >= 4 && val.size() <= 20;
+    }
+
+    function isValidTimeline(tl) {
+      return tl is map
+        && tl.keys().size() >= 1
+        && tl.keys().size() <= 5
+        && tl.keys().hasOnly(['alindi', 'hazirlaniyor', 'paketlendi', 'yolda', 'teslim'])
+        && (!('alindi' in tl) || isValidTimeStr(tl.alindi))
+        && (!('hazirlaniyor' in tl) || isValidTimeStr(tl.hazirlaniyor))
+        && (!('paketlendi' in tl) || isValidTimeStr(tl.paketlendi))
+        && (!('yolda' in tl) || isValidTimeStr(tl.yolda))
+        && (!('teslim' in tl) || isValidTimeStr(tl.teslim));
+    }
+
+    function isValidShopConfig(data) {
+      return data.keys().hasAll(['pricePerKg', 'shopOpen', 'quickSites', 'updatedAt'])
+        && data.keys().hasOnly(['pricePerKg', 'shopOpen', 'quickSites', 'updatedAt'])
+        && data.pricePerKg is number && data.pricePerKg >= 50 && data.pricePerKg <= 10000
+        && data.shopOpen is bool
+        && data.quickSites is list && data.quickSites.size() >= 1 && data.quickSites.size() <= 30
+        && data.updatedAt is timestamp;
+    }
+
+    function matchesAuthoritativeShopPrice(unitPrice) {
+      return (
+        !exists(/databases/$(database)/documents/config/shop)
+        && unitPrice == 950
+      ) || (
+        exists(/databases/$(database)/documents/config/shop)
+        && get(/databases/$(database)/documents/config/shop).data.shopOpen == true
+        && unitPrice == get(/databases/$(database)/documents/config/shop).data.pricePerKg
+      );
+    }
+
+    function isValidOrder(orderCode, data) {
+      return data.keys().hasAll([
+          'code', 'ownerId', 'customerName', 'phone', 'siteName', 'blockFlat', 'note',
+          'productName', 'kilos', 'unitPricePerKg', 'totalPrice',
+          'status', 'timeline', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'ownerId', 'customerName', 'phone', 'siteName', 'blockFlat', 'note',
+          'productName', 'kilos', 'unitPricePerKg', 'totalPrice',
+          'status', 'timeline', 'createdAt', 'updatedAt'
+        ])
+        && isValidOrderCode(data.code) && data.code == orderCode
+        && data.ownerId is string && data.ownerId.size() >= 6 && data.ownerId.size() <= 128
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 80
+        && isValidPhone(data.phone)
+        && data.siteName is string && data.siteName.size() >= 2 && data.siteName.size() <= 100
+        && data.blockFlat is string && data.blockFlat.size() <= 60
+        && data.note is string && data.note.size() <= 240
+        && data.productName == 'El Açması Pişmemiş Ev Mantısı'
+        && data.kilos is int && data.kilos >= 1 && data.kilos <= 50
+        && data.unitPricePerKg is number && data.unitPricePerKg >= 50 && data.unitPricePerKg <= 10000
+        && data.totalPrice is number && data.totalPrice == data.kilos * data.unitPricePerKg
+        && isValidStage(data.status)
+        && isValidTimeline(data.timeline)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(userId, data) {
+      return data.keys().hasAll(['uid', 'name', 'phone', 'siteName', 'blockFlat', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'phone', 'siteName', 'blockFlat', 'updatedAt'])
+        && data.uid is string && data.uid == userId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && isValidPhone(data.phone)
+        && data.siteName is string && data.siteName.size() >= 2 && data.siteName.size() <= 100
+        && data.blockFlat is string && data.blockFlat.size() <= 60
+        && data.updatedAt is timestamp;
+    }
+
+    match /config/shop {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidShopConfig(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /orders/{orderCode} {
+      allow get, list: if isAdmin()
+        || (isAuthenticated() && resource.data.ownerId == request.auth.uid);
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidOrder(orderCode, request.resource.data)
+        && request.resource.data.status == 'alindi'
+        && request.resource.data.timeline.keys().hasOnly(['alindi'])
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && matchesAuthoritativeShopPrice(request.resource.data.unitPricePerKg);
+      allow update: if isAdmin()
+        && isValidOrder(orderCode, request.resource.data)
+        && areImmutableFieldsUnchanged(['code', 'ownerId', 'createdAt'])
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    match /customers/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId)
+        && isValidCustomer(userId, request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+      allow update: if (isOwner(userId) || isAdmin())
+        && isValidCustomer(userId, request.resource.data)
+        && areImmutableFieldsUnchanged(['uid'])
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

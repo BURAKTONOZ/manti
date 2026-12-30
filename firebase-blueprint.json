@@ -1,0 +1,58 @@
+{
+  "entities": {
+    "ShopConfig": {
+      "title": "ShopConfig",
+      "description": "Public storefront catalog settings (price per kg, open/closed status, quick sites list).",
+      "type": "object",
+      "properties": {
+        "pricePerKg": { "type": "number" },
+        "shopOpen": { "type": "boolean" },
+        "quickSites": { "type": "array", "items": { "type": "string" } },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pricePerKg", "shopOpen", "quickSites", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Owner-bound customer uncooked handmade mantı order.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "phone": { "type": "string" },
+        "siteName": { "type": "string" },
+        "blockFlat": { "type": "string" },
+        "note": { "type": "string" },
+        "productName": { "type": "string" },
+        "kilos": { "type": "integer" },
+        "unitPricePerKg": { "type": "number" },
+        "totalPrice": { "type": "number" },
+        "status": { "type": "string", "enum": ["alindi", "hazirlaniyor", "paketlendi", "yolda", "teslim"] },
+        "timeline": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "ownerId", "customerName", "phone", "siteName", "blockFlat", "note", "productName", "kilos", "unitPricePerKg", "totalPrice", "status", "timeline", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Owner-bound customer profile storing phone number and default delivery site.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "siteName": { "type": "string" },
+        "blockFlat": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "phone", "siteName", "blockFlat", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/config/shop": { "schema": { "$ref": "#/entities/ShopConfig" } },
+    "/orders/{orderCode}": { "schema": { "$ref": "#/entities/Order" } },
+    "/customers/{userId}": { "schema": { "$ref": "#/entities/Customer" } }
+  }
+}

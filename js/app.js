@@ -1,0 +1,1026 @@
+import {
+  ADMIN_EMAIL,
+  DEFAULT_SHOP_CONFIG,
+  ORDER_STAGES,
+  PRODUCT_NAME,
+  createOrderInFirestore,
+  deleteOrderInFirestore,
+  formatPhoneDisplay,
+  formatTimestampHourMin,
+  getMyCustomerProfile,
+  getOwnedOrderByCode,
+  isAdminUser,
+  normalizePhone,
+  saveShopConfig,
+  signInWithGoogle,
+  signOutUser,
+  subscribeAllCustomersForAdmin,
+  subscribeAllOrdersForAdmin,
+  subscribeAuth,
+  subscribeMyOrders,
+  subscribeShopConfig,
+  updateOrderStatusInFirestore
+} from './firebase.js';
+import {
+  HATCE_COOKING_TIPS,
+  getAnimatedHatceTipAvatarSvg,
+  getFactorySceneSvg
+} from './scenes.js';
+
+const LOCAL_KEYS = {
+  LAST_CODE: 'hb_manti_last_order_code_v3',
+  PROFILE_CACHE: 'hb_manti_profile_cache_v3'
+};
+
+const KILO_PRESETS = [1, 2, 3, 4, 5];
+
+const STAGE_ICONS = {
+  alindi: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg>`,
+  hazirlaniyor: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 13.87A4 4 0 0 1 7.41 6a5.11 5.11 0 0 1 1.05-1.54 5 5 0 0 1 7.08 0A5.11 5.11 0 0 1 16.59 6 4 4 0 0 1 18 13.87V21H6Z"/><line x1="6" y1="17" x2="18" y2="17"/></svg>`,
+  paketlendi: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 9.4 7.55 4.24"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" y1="22" x2="12" y2="12"/></svg>`,
+  yolda: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17h4V5H2v12h3"/><path d="M20 17h2v-3.34a4 4 0 0 0-1.17-2.83L19 9h-5v8h1"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>`,
+  teslim: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`
+};
+
+function lsGet(key) {
+  try { return window.localStorage.getItem(key); } catch { return null; }
+}
+function lsSet(key, val) {
+  try { window.localStorage.setItem(key, val); } catch {}
+}
+
+const state = {
+  activeView: 'order', // 'order' | 'track' | 'admin' (admin hidden behind 5x logo tap)
+  shopConfig: { ...DEFAULT_SHOP_CONFIG, quickSites: [...DEFAULT_SHOP_CONFIG.quickSites] },
+  selectedKilos: 1,
+  workshopPreviewStage: 'factory',
+  submittingOrder: false,
+
+  authUser: null,
+  customerProfile: null,
+  myOrders: [],
+  selectedTrackCode: '',
+  currentTipIdx: Math.floor(Math.random() * HATCE_COOKING_TIPS.length),
+  popupBlocked: false,
+
+  // Secret 5-tap admin trigger
+  logoTapCount: 0,
+  logoTapTimer: null,
+
+  // Admin state
+  adminOrders: [],
+  adminCustomers: [],
+  adminFilter: 'all',
+  adminSearch: '',
+  adminSubTab: 'orders',
+  adminError: ''
+};
+
+let unsubMyOrders = null;
+let unsubAdminOrders = null;
+let unsubAdminCustomers = null;
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function fmtKg(kg) {
+  return `${Number(kg)} kg`;
+}
+
+function fmtTry(v) {
+  return `${Number(v).toLocaleString('tr-TR')} ₺`;
+}
+
+function showToast(msg, variant = 'success') {
+  const stack = document.getElementById('toast-stack');
+  if (!stack) return;
+  const el = document.createElement('div');
+  el.className = `toast-item is-${variant}`;
+  el.textContent = msg;
+  stack.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transition = 'opacity 0.25s ease';
+    setTimeout(() => el.remove(), 260);
+  }, 3200);
+}
+
+// ============================================================
+// Local Cache & Profile Prefill
+// ============================================================
+
+function loadLocalCache() {
+  state.selectedTrackCode = lsGet(LOCAL_KEYS.LAST_CODE) || '';
+  try {
+    const cached = JSON.parse(lsGet(LOCAL_KEYS.PROFILE_CACHE) || 'null');
+    if (cached && typeof cached === 'object') {
+      state.customerProfile = cached;
+    }
+  } catch {
+    state.customerProfile = null;
+  }
+}
+
+function saveLocalCache() {
+  if (state.selectedTrackCode) lsSet(LOCAL_KEYS.LAST_CODE, state.selectedTrackCode);
+  if (state.customerProfile) {
+    lsSet(LOCAL_KEYS.PROFILE_CACHE, JSON.stringify({
+      name: state.customerProfile.name || '',
+      phone: state.customerProfile.phone || '',
+      siteName: state.customerProfile.siteName || '',
+      blockFlat: state.customerProfile.blockFlat || ''
+    }));
+  }
+}
+
+function prefillOrderForm(profile) {
+  if (!profile) return;
+  const nameEl = document.getElementById('input-customer-name');
+  const phoneEl = document.getElementById('input-phone');
+  const siteEl = document.getElementById('input-site-name');
+  const blockEl = document.getElementById('input-block-flat');
+  if (nameEl && !nameEl.value && profile.name) nameEl.value = profile.name;
+  if (phoneEl && !phoneEl.value && profile.phone) phoneEl.value = formatPhoneDisplay(profile.phone);
+  if (siteEl && !siteEl.value && profile.siteName) siteEl.value = profile.siteName;
+  if (blockEl && !blockEl.value && profile.blockFlat) blockEl.value = profile.blockFlat;
+}
+
+// ============================================================
+// Navigation & Secret 5-Tap Admin Trigger
+// ============================================================
+
+function switchView(viewName) {
+  state.activeView = viewName;
+  document.querySelectorAll('.view-panel').forEach((panel) => {
+    panel.classList.toggle('is-active', panel.dataset.view === viewName);
+  });
+  document.querySelectorAll('[data-nav]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.nav === viewName);
+  });
+  renderAll();
+  try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch {}
+}
+
+function handleSecretLogoTap() {
+  state.logoTapCount += 1;
+  clearTimeout(state.logoTapTimer);
+
+  if (state.logoTapCount >= 5) {
+    state.logoTapCount = 0;
+    showToast('Yönetici paneli açıldı.', 'accent');
+    switchView('admin');
+    return;
+  }
+
+  state.logoTapTimer = setTimeout(() => {
+    if (state.logoTapCount === 1 && state.activeView !== 'order') {
+      switchView('order');
+    }
+    state.logoTapCount = 0;
+  }, 1600);
+}
+
+// ============================================================
+// Render Functions
+// ============================================================
+
+function renderHeader() {
+  const { shopOpen, pricePerKg } = state.shopConfig;
+  const chip = document.getElementById('header-shop-status');
+  if (chip) {
+    chip.classList.toggle('is-closed', !shopOpen);
+    chip.innerHTML = `<span class="status-dot"></span>${shopOpen ? 'Atölye Açık' : 'Kapalı'}`;
+  }
+
+  const sub = document.getElementById('brand-price-sub');
+  if (sub) sub.textContent = `El açması pişmemiş mantı • ${fmtTry(pricePerKg)}/kg`;
+
+  const activeMine = state.myOrders.filter((o) => o.status !== 'teslim').length;
+  document.querySelectorAll('[data-my-orders-badge]').forEach((b) => {
+    b.textContent = activeMine;
+    b.classList.toggle('hidden', activeMine === 0);
+  });
+}
+
+function renderOrderView() {
+  const { pricePerKg, shopOpen, quickSites } = state.shopConfig;
+  const total = state.selectedKilos * pricePerKg;
+
+  document.getElementById('shop-closed-banner')?.classList.toggle('hidden', shopOpen);
+  const submitBtn = document.getElementById('order-submit-btn');
+  if (submitBtn) submitBtn.disabled = !shopOpen || state.submittingOrder;
+
+  const unitBadge = document.getElementById('raw-unit-price-badge');
+  if (unitBadge) unitBadge.textContent = `${fmtTry(pricePerKg)} / kg`;
+
+  const heroCap = document.getElementById('hero-price-caption');
+  if (heroCap) heroCap.textContent = `Sadece taze pişmemiş el mantısı • ${fmtTry(pricePerKg)} / kg`;
+
+  const previewStage = document.getElementById('workshop-preview-stage');
+  if (previewStage && previewStage.dataset.renderedStage !== state.workshopPreviewStage) {
+    previewStage.innerHTML = getFactorySceneSvg(state.workshopPreviewStage);
+    previewStage.dataset.renderedStage = state.workshopPreviewStage;
+  }
+  document.querySelectorAll('[data-workshop-tab]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.workshopTab === state.workshopPreviewStage);
+  });
+
+  const presetsEl = document.getElementById('weight-presets');
+  if (presetsEl) {
+    presetsEl.innerHTML = KILO_PRESETS.map((kg) => `
+      <button type="button" class="weight-chip ${state.selectedKilos === kg ? 'is-selected' : ''}" data-kilo-val="${kg}">
+        <span>${kg} kg</span>
+        <span class="kilo-chip-sub">${fmtTry(kg * pricePerKg)}</span>
+      </button>
+    `).join('');
+  }
+
+  const quickSitesEl = document.getElementById('quick-sites');
+  if (quickSitesEl) {
+    quickSitesEl.innerHTML = quickSites
+      .map((site, idx) => `
+        <button type="button" class="mini-chip ${idx === 0 ? 'is-highlight' : ''}" data-quick-site="${esc(site)}">
+          ${esc(site)}
+        </button>
+      `)
+      .join('');
+  }
+
+  document.getElementById('stepper-value').textContent = fmtKg(state.selectedKilos);
+  document.getElementById('serving-hint').textContent = `≈ ${state.selectedKilos * 3}-${state.selectedKilos * 4} kişilik`;
+  document.getElementById('weight-minus-btn').disabled = state.selectedKilos <= 1;
+  document.getElementById('weight-plus-btn').disabled = state.selectedKilos >= 20;
+  document.getElementById('summary-detail').textContent = `${fmtKg(state.selectedKilos)} × ${fmtTry(pricePerKg)} • ${PRODUCT_NAME}`;
+  document.getElementById('summary-total').textContent = fmtTry(total);
+
+  const labelEl = document.getElementById('order-submit-label');
+  if (labelEl) {
+    if (!shopOpen) labelEl.textContent = 'Atölye Şu An Siparişe Kapalı';
+    else if (state.submittingOrder) labelEl.textContent = 'Siparişiniz Gönderiliyor...';
+    else labelEl.textContent = `Siparişi Gönder — ${fmtTry(total)}`;
+  }
+}
+
+function renderTrackerView() {
+  const accessSlot = document.getElementById('customer-access-slot');
+  const recentStrip = document.getElementById('recent-orders-strip');
+  const trackerContent = document.getElementById('tracker-content');
+
+  const isSignedIn = Boolean(state.authUser);
+
+  if (accessSlot) {
+    if (!isSignedIn) {
+      const popupLinkHtml = state.popupBlocked || window.self !== window.top
+        ? `<div style="margin-top:8px;"><a href="${esc(window.location.href)}" target="_blank" rel="noopener noreferrer" class="btn-secondary">Tarayıcıda Açıp Giriş Yap ↗</a></div>`
+        : '';
+      accessSlot.innerHTML = `
+        <div style="background:var(--bg-page); border:1px solid var(--border-soft); border-radius:var(--radius-md); padding:14px;">
+          <p style="margin:0 0 10px; font-size:0.88rem; color:var(--ink-secondary);">
+            Siparişlerinizi ve kayıtlı telefon bilgilerinizi güvenli şekilde görmek için şifre oluşturmadan <strong>tek tıkla Google</strong> ile bağlanın:
+          </p>
+          <button type="button" id="customer-google-signin-btn" class="google-btn">
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
+            <span>Google ile Tek Tıkla Siparişlerimi Gör</span>
+          </button>
+          ${popupLinkHtml}
+        </div>
+      `;
+    } else {
+      const displayLabel = state.customerProfile?.name || state.authUser.displayName || 'Müşterimiz';
+      const phoneLabel = state.customerProfile?.phone ? ` • ${formatPhoneDisplay(state.customerProfile.phone)}` : '';
+      accessSlot.innerHTML = `
+        <div class="recognized-bar">
+          <div>
+            <strong>${esc(displayLabel)}</strong>
+            <span style="color:var(--ink-secondary);">${esc(phoneLabel)}</span>
+          </div>
+          <button type="button" class="btn-secondary" id="customer-signout-btn" style="padding:5px 10px; font-size:0.76rem;">Hesap Değiştir</button>
+        </div>
+        <div>
+          <label for="code-find-input" class="field-label" style="display:block; margin-bottom:6px; color:var(--ink-secondary);">
+            Sipariş Kodu ile Hemen Bul
+          </label>
+          <div class="access-row">
+            <input type="text" id="code-find-input" class="text-input" placeholder="Sipariş kodu (örn. HB-7K4M9P2X)" />
+            <button type="button" id="code-find-btn" class="btn-secondary">Siparişi Aç</button>
+          </div>
+        </div>
+      `;
+    }
+  }
+
+  const orders = state.myOrders;
+
+  if (recentStrip) {
+    if (!orders.length) {
+      recentStrip.innerHTML = '';
+    } else {
+      if (!orders.some((o) => o.code === state.selectedTrackCode)) {
+        state.selectedTrackCode = orders[0].code;
+        saveLocalCache();
+      }
+      recentStrip.innerHTML = orders
+        .map((o) => {
+          const st = ORDER_STAGES.find((s) => s.key === o.status) || ORDER_STAGES[0];
+          const isActive = o.code === state.selectedTrackCode;
+          return `
+            <button type="button" class="recent-order-pill ${isActive ? 'is-active' : ''}" data-select-code="${esc(o.code)}">
+              <span>#${esc(o.code)}</span>
+              <span style="opacity:0.8;">• ${fmtKg(o.kilos)} (${esc(st.shortLabel)})</span>
+            </button>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  const tip = HATCE_COOKING_TIPS[state.currentTipIdx % HATCE_COOKING_TIPS.length];
+  const tipCardHtml = `
+    <div class="hatce-tip-card">
+      <div class="hatce-tip-mascot">${getAnimatedHatceTipAvatarSvg()}</div>
+      <div style="flex:1;">
+        <span class="hatce-tip-badge">Hatçe Bacı’dan ${esc(tip.tag)}</span>
+        <p class="hatce-tip-text">“${esc(tip.text)}”</p>
+        <button type="button" class="btn-secondary" id="next-hatce-tip-btn" style="padding:6px 12px; font-size:0.78rem;">
+          Başka İpucu Söyle ↻
+        </button>
+      </div>
+    </div>
+  `;
+
+  if (!orders.length) {
+    if (trackerContent) {
+      trackerContent.innerHTML = `
+        <div class="empty-state">
+          <h3 style="margin:0 0 8px;">Henüz aktif bir siparişiniz görünmüyor</h3>
+          <p style="margin:0 0 14px;">Sipariş verdiğiniz anda buradan mantı yapan teyzeleri, paketleme bandını ve sevkiyat aracını canlı takip edebilirsiniz!</p>
+          <button type="button" class="btn-secondary" data-nav="order">Hemen Sipariş Ver →</button>
+        </div>
+        ${tipCardHtml}
+      `;
+    }
+    return;
+  }
+
+  const tracked = orders.find((o) => o.code === state.selectedTrackCode) || orders[0];
+  const sIdx = Math.max(0, ORDER_STAGES.findIndex((s) => s.key === tracked.status));
+  const curSt = ORDER_STAGES[sIdx];
+  const isDel = curSt.key === 'teslim';
+
+  if (trackerContent) {
+    trackerContent.innerHTML = `
+      <div class="tracker-stage-card">
+        <div class="tracker-top-banner">
+          <div class="tracker-meta-row">
+            <span class="order-code-tag">Sipariş #${esc(tracked.code)} • ${fmtKg(tracked.kilos)}</span>
+            <span class="eta-tag ${isDel ? 'is-delivered' : ''}">${esc(curSt.etaText)}</span>
+          </div>
+          <h2 class="tracker-headline">${esc(curSt.headline)}</h2>
+          <p class="tracker-subline">
+            ${esc(tracked.customerName)} • <strong>${esc(tracked.siteName)}</strong>${tracked.blockFlat ? ` (${esc(tracked.blockFlat)})` : ''}
+          </p>
+        </div>
+
+        <div class="factory-stage-frame" style="border-bottom:1px solid var(--border-soft);">
+          ${getFactorySceneSvg(curSt.key)}
+        </div>
+
+        <div class="dominos-track-wrap">
+          <div class="track-road" aria-label="Sipariş aşama çubuğu">
+            <div class="track-fill" style="width:${curSt.progress}%;"></div>
+            <div class="track-runner" style="left:${curSt.progress}%;">
+              <span style="color:var(--brand-primary); display:flex;">${STAGE_ICONS[curSt.key]}</span>
+            </div>
+          </div>
+
+          <div class="stage-steps-grid">
+            ${ORDER_STAGES.map((st, i) => {
+              const done = i < sIdx || (isDel && i === sIdx);
+              const curr = i === sIdx && !isDel;
+              const tVal = tracked.timeline?.[st.key] || (i < sIdx ? 'Tamamlandı' : 'Bekleniyor');
+              return `
+                <div class="stage-step-card ${done ? 'is-done' : ''} ${curr ? 'is-current' : ''}">
+                  <div class="stage-step-icon">${STAGE_ICONS[st.key]}</div>
+                  <div>
+                    <div class="stage-step-title">${esc(st.label)}</div>
+                    <div class="stage-step-time">${esc(tVal)}</div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="tracker-details-grid">
+          <div>
+            <span class="detail-item-label">Ürün &amp; Miktar</span>
+            <span class="detail-item-value">${fmtKg(tracked.kilos)} ${esc(tracked.productName)}</span>
+          </div>
+          <div>
+            <span class="detail-item-label">Site / Adres</span>
+            <span class="detail-item-value">${esc(tracked.siteName)}${tracked.blockFlat ? ` — ${esc(tracked.blockFlat)}` : ''}</span>
+          </div>
+          <div>
+            <span class="detail-item-label">Toplam Tutar</span>
+            <span class="detail-item-value" style="color:var(--brand-primary);">${fmtTry(tracked.totalPrice)}</span>
+          </div>
+          <div>
+            <span class="detail-item-label">Sipariş Saati</span>
+            <span class="detail-item-value">${esc(tracked.timeline?.alindi || formatTimestampHourMin(tracked.createdAt))}</span>
+          </div>
+        </div>
+      </div>
+
+      ${tipCardHtml}
+    `;
+  }
+}
+
+// ============================================================
+// Hidden Admin View (5x Logo Tap -> buraktonoz@gmail.com)
+// ============================================================
+
+function attachScopedListeners() {
+  // Customer own orders listener
+  if (unsubMyOrders) {
+    unsubMyOrders();
+    unsubMyOrders = null;
+  }
+  state.myOrders = [];
+
+  if (state.authUser) {
+    unsubMyOrders = subscribeMyOrders(state.authUser.uid, (orders) => {
+      state.myOrders = orders;
+      if (!state.selectedTrackCode && orders.length) {
+        state.selectedTrackCode = orders[0].code;
+      }
+      renderAll();
+    });
+
+    getMyCustomerProfile(state.authUser.uid).then((prof) => {
+      if (prof) {
+        state.customerProfile = prof;
+        saveLocalCache();
+        prefillOrderForm(prof);
+        renderAll();
+      } else if (state.authUser.displayName) {
+        prefillOrderForm({ name: state.authUser.displayName });
+      }
+    });
+  }
+
+  // Admin listeners (strictly gated on verified buraktonoz@gmail.com)
+  const okAdmin = isAdminUser(state.authUser);
+  if (!okAdmin) {
+    if (unsubAdminOrders) { unsubAdminOrders(); unsubAdminOrders = null; }
+    if (unsubAdminCustomers) { unsubAdminCustomers(); unsubAdminCustomers = null; }
+    state.adminOrders = [];
+    state.adminCustomers = [];
+    return;
+  }
+
+  if (!unsubAdminOrders) {
+    unsubAdminOrders = subscribeAllOrdersForAdmin(
+      (list) => {
+        state.adminOrders = list;
+        state.adminError = '';
+        renderAdminView();
+      },
+      (errInfo) => {
+        state.adminError = errInfo.error;
+        renderAdminView();
+      }
+    );
+  }
+  if (!unsubAdminCustomers) {
+    unsubAdminCustomers = subscribeAllCustomersForAdmin((list) => {
+      state.adminCustomers = list;
+      renderAdminView();
+    });
+  }
+}
+
+function renderAdminView() {
+  const loginSection = document.getElementById('admin-login-section');
+  const dashSection = document.getElementById('admin-dashboard-section');
+  const isAuthAdmin = isAdminUser(state.authUser);
+
+  if (loginSection) loginSection.classList.toggle('hidden', isAuthAdmin);
+  if (dashSection) dashSection.classList.toggle('hidden', !isAuthAdmin);
+
+  const authWarn = document.getElementById('admin-auth-warning');
+  if (authWarn) {
+    if (state.authUser && !isAuthAdmin) {
+      authWarn.textContent = `Bu hesap (${state.authUser.email}) yetkili yönetici değil. Lütfen ${ADMIN_EMAIL} ile giriş yapın.`;
+      authWarn.classList.remove('hidden');
+    } else if (state.adminError) {
+      authWarn.textContent = state.adminError;
+      authWarn.classList.remove('hidden');
+    } else {
+      authWarn.classList.add('hidden');
+    }
+  }
+
+  if (!isAuthAdmin) return;
+
+  const orders = state.adminOrders;
+  const activeOrds = orders.filter((o) => o.status !== 'teslim');
+  const delOrds = orders.filter((o) => o.status === 'teslim');
+  const pendingKg = activeOrds.reduce((a, o) => a + Number(o.kilos || 0), 0);
+  const revenue = orders.reduce((a, o) => a + Number(o.totalPrice || 0), 0);
+
+  document.getElementById('stat-active-orders').textContent = activeOrds.length;
+  document.getElementById('stat-pending-kg').textContent = fmtKg(pendingKg);
+  document.getElementById('stat-delivered').textContent = delOrds.length;
+  document.getElementById('stat-revenue').textContent = fmtTry(revenue);
+
+  const toggleBtn = document.getElementById('admin-shop-toggle');
+  if (toggleBtn) {
+    toggleBtn.textContent = state.shopConfig.shopOpen ? 'Atölye: Açık (Kapat)' : 'Atölye: Kapalı (Aç)';
+  }
+
+  document.querySelectorAll('[data-admin-subtab]').forEach((b) => {
+    b.classList.toggle('is-active', b.dataset.adminSubtab === state.adminSubTab);
+  });
+  document.getElementById('admin-pane-orders')?.classList.toggle('hidden', state.adminSubTab !== 'orders');
+  document.getElementById('admin-pane-settings')?.classList.toggle('hidden', state.adminSubTab !== 'settings');
+  document.getElementById('admin-pane-customers')?.classList.toggle('hidden', state.adminSubTab !== 'customers');
+
+  const priceInput = document.getElementById('admin-price-input');
+  if (priceInput && document.activeElement !== priceInput) {
+    priceInput.value = state.shopConfig.pricePerKg;
+  }
+  const siteTagList = document.getElementById('admin-site-tag-list');
+  if (siteTagList) {
+    siteTagList.innerHTML = state.shopConfig.quickSites
+      .map((site) => `
+        <span class="site-tag-item">
+          <span>${esc(site)}</span>
+          <button type="button" class="site-tag-remove" data-remove-site="${esc(site)}" aria-label="Siteyi kaldır">×</button>
+        </span>
+      `)
+      .join('');
+  }
+
+  const custList = document.getElementById('admin-customers-list');
+  if (custList) {
+    if (!state.adminCustomers.length) {
+      custList.innerHTML = `<div class="empty-state"><p style="margin:0;">Henüz kayıtlı müşteri yok.</p></div>`;
+    } else {
+      custList.innerHTML = `
+        <div class="customer-list-grid">
+          ${state.adminCustomers
+            .map((c) => {
+              const count = orders.filter((o) => o.ownerId === c.uid).length;
+              return `
+                <div class="customer-mini-card">
+                  <div style="font-weight:800; font-size:0.92rem;">${esc(c.name)}</div>
+                  <div style="color:var(--brand-primary); font-weight:700; margin-top:2px;">${esc(formatPhoneDisplay(c.phone))}</div>
+                  <div style="color:var(--ink-secondary); margin-top:4px;">🏠 ${esc(c.siteName)}${c.blockFlat ? ` • ${esc(c.blockFlat)}` : ''}</div>
+                  <div style="color:var(--ink-muted); font-size:0.76rem; margin-top:4px;">Toplam ${count} sipariş</div>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      `;
+    }
+  }
+
+  const counts = { all: orders.length };
+  ORDER_STAGES.forEach((s) => { counts[s.key] = orders.filter((o) => o.status === s.key).length; });
+  const filters = [
+    { key: 'all', label: `Tümü (${counts.all})` },
+    ...ORDER_STAGES.map((s) => ({ key: s.key, label: `${s.shortLabel} (${counts[s.key]})` }))
+  ];
+  document.getElementById('admin-filter-pills').innerHTML = filters
+    .map((f) => `<button type="button" class="filter-pill ${state.adminFilter === f.key ? 'is-active' : ''}" data-admin-filter="${f.key}">${esc(f.label)}</button>`)
+    .join('');
+
+  const q = state.adminSearch.trim().toLowerCase();
+  const filtered = orders.filter((o) => {
+    const okSt = state.adminFilter === 'all' || o.status === state.adminFilter;
+    const okQ =
+      !q ||
+      String(o.customerName || '').toLowerCase().includes(q) ||
+      String(o.siteName || '').toLowerCase().includes(q) ||
+      String(o.code || '').toLowerCase().includes(q) ||
+      String(o.phone || '').includes(q);
+    return okSt && okQ;
+  });
+
+  const listEl = document.getElementById('admin-orders-list');
+  if (!filtered.length) {
+    listEl.innerHTML = `<div class="empty-state"><p style="margin:0;">Henüz bu filtrede sipariş bulunmuyor.</p></div>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered
+    .map((o) => {
+      const sIdx = Math.max(0, ORDER_STAGES.findIndex((s) => s.key === o.status));
+      const st = ORDER_STAGES[sIdx];
+      const nextSt = ORDER_STAGES[sIdx + 1] || null;
+      return `
+        <article class="admin-order-card">
+          <div class="order-card-head">
+            <div>
+              <h3 class="order-customer-name">
+                <span>${esc(o.customerName)}</span>
+                <span class="status-badge status-${esc(st.key)}">${esc(st.label)}</span>
+              </h3>
+              <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:4px;">
+                <span class="site-badge">🏠 ${esc(o.siteName)}${o.blockFlat ? ` • ${esc(o.blockFlat)}` : ''}</span>
+                <span style="font-size:0.78rem; color:var(--ink-muted); font-weight:700;">#${esc(o.code)} • ${esc(o.timeline?.alindi || formatTimestampHourMin(o.createdAt))}</span>
+              </div>
+              <p class="order-meta-line">
+                <strong>Tel: ${esc(formatPhoneDisplay(o.phone))}</strong> • ${esc(o.productName)} (${fmtTry(o.unitPricePerKg)}/kg)
+              </p>
+              ${o.note ? `<p class="order-meta-line" style="color:var(--brand-primary);">Not: “${esc(o.note)}”</p>` : ''}
+            </div>
+            <div class="order-price-col">
+              <span class="order-qty-pill">${fmtKg(o.kilos)}</span>
+              <span class="order-total-text">${fmtTry(o.totalPrice)}</span>
+            </div>
+          </div>
+
+          <div class="stage-control-row">
+            ${ORDER_STAGES.map((x, idx) => `
+              <button type="button" class="stage-mini-btn ${idx === sIdx ? 'is-active' : idx < sIdx ? 'is-passed' : ''}" data-admin-stage="${x.key}" data-order-code="${esc(o.code)}">
+                ${esc(x.shortLabel)}
+              </button>
+            `).join('')}
+          </div>
+
+          <div class="order-card-footer">
+            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+              ${
+                nextSt
+                  ? `<button type="button" class="btn-advance" data-admin-stage="${nextSt.key}" data-order-code="${esc(o.code)}">${esc(st.nextActionLabel)} →</button>`
+                  : `<span style="font-size:0.84rem; font-weight:700; color:var(--brand-sage);">✓ Teslimat tamamlandı</span>`
+              }
+              <button type="button" class="btn-secondary" data-preview-code="${esc(o.code)}">Canlı Sahneyi Gör</button>
+            </div>
+            <button type="button" class="btn-danger-ghost" data-delete-code="${esc(o.code)}">Siparişi Sil</button>
+          </div>
+        </article>
+      `;
+    })
+    .join('');
+}
+
+function renderAll() {
+  renderHeader();
+  renderOrderView();
+  renderTrackerView();
+  renderAdminView();
+}
+
+// ============================================================
+// Event Handlers
+// ============================================================
+
+async function ensureSignedIn() {
+  if (state.authUser) return state.authUser;
+  try {
+    const user = await signInWithGoogle();
+    state.popupBlocked = false;
+    return user;
+  } catch (err) {
+    const code = err?.code || '';
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/popup-closed-by-user' ||
+      code === 'auth/cancelled-popup-request' ||
+      code === 'auth/unauthorized-domain'
+    ) {
+      state.popupBlocked = true;
+      document.getElementById('admin-popup-fallback')?.classList.remove('hidden');
+      renderTrackerView();
+    }
+    showToast('Google girişi tamamlanamadı. Lütfen tekrar deneyin.', 'accent');
+    return null;
+  }
+}
+
+async function handleOrderSubmit(e) {
+  if (e) e.preventDefault();
+  if (state.submittingOrder) return;
+  if (!state.shopConfig.shopOpen) {
+    showToast('Atölye şu an siparişe kapalı.', 'accent');
+    return;
+  }
+
+  const nameEl = document.getElementById('input-customer-name');
+  const phoneEl = document.getElementById('input-phone');
+  const siteEl = document.getElementById('input-site-name');
+  const blockEl = document.getElementById('input-block-flat');
+  const noteEl = document.getElementById('input-note');
+
+  const name = nameEl.value.trim();
+  const normPhone = normalizePhone(phoneEl.value);
+  const site = siteEl.value.trim();
+
+  nameEl.classList.toggle('is-error', name.length < 2);
+  phoneEl.classList.toggle('is-error', !/^[0-9]{10,12}$/.test(normPhone));
+  siteEl.classList.toggle('is-error', site.length < 2);
+
+  if (name.length < 2 || !/^[0-9]{10,12}$/.test(normPhone) || site.length < 2) {
+    showToast('Lütfen Ad Soyad, geçerli Telefon Numarası ve Site İsmi girin.', 'accent');
+    return;
+  }
+
+  // Deferred 1-tap Google sign-in on first order save
+  const user = await ensureSignedIn();
+  if (!user) return;
+
+  state.submittingOrder = true;
+  renderOrderView();
+
+  try {
+    const order = await createOrderInFirestore({
+      user,
+      customerName: name,
+      phone: normPhone,
+      siteName: site,
+      blockFlat: blockEl.value,
+      note: noteEl.value,
+      kilos: state.selectedKilos,
+      unitPricePerKg: state.shopConfig.pricePerKg
+    });
+
+    state.customerProfile = {
+      uid: user.uid,
+      name: order.customerName,
+      phone: normPhone,
+      siteName: order.siteName,
+      blockFlat: order.blockFlat
+    };
+    state.selectedTrackCode = order.code;
+    saveLocalCache();
+
+    noteEl.value = '';
+    showToast(`Siparişiniz alındı! Kodunuz: #${order.code}`, 'success');
+    switchView('track');
+  } catch (err) {
+    showToast(err?.message || 'Sipariş gönderilirken bir hata oluştu.', 'accent');
+  } finally {
+    state.submittingOrder = false;
+    renderOrderView();
+  }
+}
+
+async function handleFindOrderCode() {
+  const input = document.getElementById('code-find-input');
+  if (!input) return;
+  const raw = input.value.trim();
+  if (!raw) return;
+
+  const order = await getOwnedOrderByCode(raw);
+  if (!order) {
+    showToast('Bu sipariş koduna ait size özel bir kayıt bulunamadı.', 'accent');
+    return;
+  }
+
+  if (!state.myOrders.some((o) => o.code === order.code)) {
+    state.myOrders = [order, ...state.myOrders];
+  }
+  state.selectedTrackCode = order.code;
+  saveLocalCache();
+  input.value = '';
+  showToast(`#${order.code} canlı takip ekranında açıldı!`, 'success');
+  renderAll();
+}
+
+function initEvents() {
+  document.getElementById('brand-logo-btn')?.addEventListener('click', handleSecretLogoTap);
+
+  document.addEventListener('click', async (e) => {
+    const nav = e.target.closest('[data-nav]');
+    if (nav) { switchView(nav.dataset.nav); return; }
+
+    const wt = e.target.closest('[data-workshop-tab]');
+    if (wt) { state.workshopPreviewStage = wt.dataset.workshopTab; renderOrderView(); return; }
+
+    const kb = e.target.closest('[data-kilo-val]');
+    if (kb) { state.selectedKilos = Number(kb.dataset.kiloVal); renderOrderView(); return; }
+
+    const qs = e.target.closest('[data-quick-site]');
+    if (qs) {
+      const inp = document.getElementById('input-site-name');
+      if (inp) { inp.value = qs.dataset.quickSite; inp.classList.remove('is-error'); inp.focus(); }
+      return;
+    }
+
+    const sc = e.target.closest('[data-select-code]');
+    if (sc) {
+      state.selectedTrackCode = sc.dataset.selectCode;
+      saveLocalCache();
+      renderTrackerView();
+      return;
+    }
+
+    if (e.target.closest('#customer-google-signin-btn')) {
+      await ensureSignedIn();
+      return;
+    }
+
+    if (e.target.closest('#customer-signout-btn')) {
+      await signOutUser();
+      showToast('Hesaptan çıkış yapıldı.', 'accent');
+      return;
+    }
+
+    if (e.target.closest('#code-find-btn')) {
+      handleFindOrderCode();
+      return;
+    }
+
+    if (e.target.closest('#next-hatce-tip-btn')) {
+      state.currentTipIdx = (state.currentTipIdx + 1) % HATCE_COOKING_TIPS.length;
+      renderTrackerView();
+      return;
+    }
+
+    const subTab = e.target.closest('[data-admin-subtab]');
+    if (subTab) { state.adminSubTab = subTab.dataset.adminSubtab; renderAdminView(); return; }
+
+    const af = e.target.closest('[data-admin-filter]');
+    if (af) { state.adminFilter = af.dataset.adminFilter; renderAdminView(); return; }
+
+    const stageBtn = e.target.closest('[data-admin-stage]');
+    if (stageBtn) {
+      const code = stageBtn.dataset.orderCode;
+      const newStage = stageBtn.dataset.adminStage;
+      const ord = state.adminOrders.find((o) => o.code === code);
+      if (ord) {
+        try {
+          await updateOrderStatusInFirestore(ord, newStage);
+          const stObj = ORDER_STAGES.find((s) => s.key === newStage);
+          showToast(`#${code} → ${stObj ? stObj.label : newStage} güncellendi!`, 'success');
+        } catch {
+          showToast('Durum güncellenemedi. Yönetici yetkinizi kontrol edin.', 'accent');
+        }
+      }
+      return;
+    }
+
+    const prevBtn = e.target.closest('[data-preview-code]');
+    if (prevBtn) {
+      const code = prevBtn.dataset.previewCode;
+      const ord = state.adminOrders.find((o) => o.code === code);
+      if (ord && !state.myOrders.some((o) => o.code === code)) {
+        state.myOrders = [ord, ...state.myOrders];
+      }
+      state.selectedTrackCode = code;
+      switchView('track');
+      return;
+    }
+
+    const delBtn = e.target.closest('[data-delete-code]');
+    if (delBtn) {
+      const code = delBtn.dataset.deleteCode;
+      try {
+        await deleteOrderInFirestore(code);
+        showToast(`#${code} silindi.`, 'accent');
+      } catch {
+        showToast('Sipariş silinemedi.', 'accent');
+      }
+      return;
+    }
+
+    const remSite = e.target.closest('[data-remove-site]');
+    if (remSite) {
+      const target = remSite.dataset.removeSite;
+      const nextSites = state.shopConfig.quickSites.filter((s) => s !== target);
+      if (!nextSites.length) {
+        showToast('En az 1 hızlı site bulunmalıdır.', 'accent');
+        return;
+      }
+      try {
+        await saveShopConfig({ ...state.shopConfig, quickSites: nextSites });
+        showToast(`"${target}" hızlı listeden kaldırıldı.`, 'accent');
+      } catch {
+        showToast('Site listesi kaydedilemedi.', 'accent');
+      }
+      return;
+    }
+  });
+
+  document.getElementById('weight-minus-btn')?.addEventListener('click', () => {
+    state.selectedKilos = Math.max(1, state.selectedKilos - 1);
+    renderOrderView();
+  });
+  document.getElementById('weight-plus-btn')?.addEventListener('click', () => {
+    state.selectedKilos = Math.min(20, state.selectedKilos + 1);
+    renderOrderView();
+  });
+
+  document.getElementById('order-submit-btn')?.addEventListener('click', handleOrderSubmit);
+  document.getElementById('order-form')?.addEventListener('submit', handleOrderSubmit);
+
+  document.getElementById('admin-google-signin-btn')?.addEventListener('click', async () => {
+    await ensureSignedIn();
+  });
+
+  document.getElementById('admin-logout-btn')?.addEventListener('click', async () => {
+    await signOutUser();
+    showToast('Yönetici oturumu kapatıldı.', 'accent');
+    switchView('order');
+  });
+
+  document.getElementById('admin-back-btn')?.addEventListener('click', () => switchView('order'));
+
+  document.getElementById('admin-shop-toggle')?.addEventListener('click', async () => {
+    const nextOpen = !state.shopConfig.shopOpen;
+    try {
+      await saveShopConfig({ ...state.shopConfig, shopOpen: nextOpen });
+      showToast(nextOpen ? 'Atölye açıldı!' : 'Atölye geçici olarak kapatıldı.', 'success');
+    } catch {
+      showToast('Ayar kaydedilemedi.', 'accent');
+    }
+  });
+
+  document.getElementById('admin-save-price-btn')?.addEventListener('click', async () => {
+    const val = Number(document.getElementById('admin-price-input')?.value);
+    if (!val || val < 50) {
+      showToast('Geçerli bir kilogram fiyatı girin.', 'accent');
+      return;
+    }
+    try {
+      await saveShopConfig({ ...state.shopConfig, pricePerKg: val });
+      showToast(`Kilogram fiyatı ${fmtTry(val)} olarak güncellendi!`, 'success');
+    } catch {
+      showToast('Fiyat kaydedilemedi.', 'accent');
+    }
+  });
+
+  document.getElementById('admin-add-site-btn')?.addEventListener('click', async () => {
+    const inp = document.getElementById('admin-new-site-input');
+    const name = (inp?.value || '').trim();
+    if (name.length < 2) {
+      showToast('Lütfen geçerli bir site adı yazın.', 'accent');
+      return;
+    }
+    if (state.shopConfig.quickSites.includes(name)) {
+      showToast('Bu site zaten listede var.', 'accent');
+      return;
+    }
+    const nextSites = [name, ...state.shopConfig.quickSites].slice(0, 30);
+    try {
+      await saveShopConfig({ ...state.shopConfig, quickSites: nextSites });
+      inp.value = '';
+      showToast(`"${name}" hızlı site menüsüne eklendi!`, 'success');
+    } catch {
+      showToast('Site eklenemedi.', 'accent');
+    }
+  });
+
+  document.getElementById('admin-search-input')?.addEventListener('input', (e) => {
+    state.adminSearch = e.target.value;
+    renderAdminView();
+  });
+}
+
+function boot() {
+  loadLocalCache();
+  initEvents();
+
+  if (state.customerProfile) {
+    prefillOrderForm(state.customerProfile);
+  }
+
+  subscribeShopConfig((cfg) => {
+    state.shopConfig = cfg;
+    renderAll();
+  });
+
+  subscribeAuth((user) => {
+    state.authUser = user;
+    attachScopedListeners();
+    renderAll();
+  });
+
+  setInterval(() => {
+    if (state.activeView === 'track') {
+      state.currentTipIdx = (state.currentTipIdx + 1) % HATCE_COOKING_TIPS.length;
+      renderTrackerView();
+    }
+  }, 14000);
+
+  const openLink = document.getElementById('admin-open-browser-link');
+  if (openLink) openLink.href = window.location.href;
+
+  renderAll();
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', boot);
+} else {
+  boot();
+}

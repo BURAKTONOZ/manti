@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hatçe Bacı Mantıları — El Açması Pişmemiş Ev Mantısı</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='30' fill='%23C4452B'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='32'>🥟</text></svg>" />
+  <meta name="description" content="Hatçe Bacı Mantıları — Günlük taze, el açması pişmemiş ev mantısı (950 ₺/kg). Kolayca sipariş verin, sitenize gelene kadar canlı takip edin!" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+  <!-- Header (Customer-Only: Secret Admin opens on 5x Logo Tap) -->
+  <header class="site-header">
+    <div class="app-container header-inner">
+      <button type="button" id="brand-logo-btn" class="brand-lockup" aria-label="Hatçe Bacı Mantıları">
+        <img src="assets/hatce-baci.jpg" alt="Hatçe Bacı" class="brand-avatar" />
+        <div>
+          <p class="brand-title">Hatçe Bacı Mantıları</p>
+          <p id="brand-price-sub" class="brand-sub">El açması pişmemiş mantı • 950 ₺/kg</p>
+        </div>
+      </button>
+
+      <nav class="desktop-nav" aria-label="Ana menü">
+        <button type="button" class="nav-btn is-active" data-nav="order">Sipariş Ver</button>
+        <button type="button" class="nav-btn" data-nav="track">
+          Siparişlerim
+          <span class="nav-badge hidden" data-my-orders-badge>0</span>
+        </button>
+      </nav>
+
+      <div class="header-right">
+        <div id="header-shop-status" class="shop-status-chip">
+          <span class="status-dot"></span>Atölye Açık
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-content">
+    <div class="app-container">
+
+      <!-- ====================================================
+           VIEW 1: SİPARİŞ VER (Sade, Sevimli & Kolay)
+           ==================================================== -->
+      <section class="view-panel is-active" data-view="order" id="view-order">
+
+        <!-- Canlı Animasyonlu Mantı Fabrikası -->
+        <div class="workshop-preview-card">
+          <div class="workshop-preview-head">
+            <h1 class="workshop-preview-title">Hatçe Bacı Canlı Mantı Atölyesi</h1>
+            <div class="workshop-tabs" role="tablist">
+              <button type="button" class="workshop-tab-btn is-active" data-workshop-tab="factory">Tümü</button>
+              <button type="button" class="workshop-tab-btn" data-workshop-tab="hazirlaniyor">Teyzeler</button>
+              <button type="button" class="workshop-tab-btn" data-workshop-tab="paketlendi">Paketleme</button>
+              <button type="button" class="workshop-tab-btn" data-workshop-tab="yolda">Sevkiyat</button>
+            </div>
+          </div>
+          <div id="workshop-preview-stage" class="factory-stage-frame"></div>
+        </div>
+
+        <div class="order-layout">
+
+          <!-- Kolay Sipariş Kartı -->
+          <div class="surface-card">
+            <div class="card-title-row">
+              <h2 class="section-title">Hemen Sipariş Ver</h2>
+              <span class="step-tag">Kolay &amp; Hızlı</span>
+            </div>
+
+            <div id="shop-closed-banner" class="closed-banner hidden">
+              Hatçe Bacı Mantı Atölyesi şu an geçici olarak siparişe kapalıdır. Çok yakında yeniden açılacağız!
+            </div>
+
+            <div class="raw-product-banner">
+              <div>
+                <span class="raw-product-title">El Açması Pişmemiş Ev Mantısı</span>
+                <span class="raw-product-sub">%100 dana kıymalı, günlük taze çiğ mantı</span>
+              </div>
+              <span id="raw-unit-price-badge" class="raw-price-badge">950 ₺ / kg</span>
+            </div>
+
+            <form id="order-form" novalidate>
+              <!-- 1. Kilo -->
+              <div class="form-section">
+                <div class="form-section-label">
+                  <span>1. Kaç Kilo İstersiniz?</span>
+                  <span id="serving-hint" class="form-section-hint">≈ 3-4 kişilik</span>
+                </div>
+                <div id="weight-presets" class="weight-presets"></div>
+                <div class="weight-stepper-bar">
+                  <span style="font-size:0.83rem; font-weight:700; color:var(--ink-secondary);">Kilo Artır / Azalt</span>
+                  <div class="stepper-controls">
+                    <button type="button" id="weight-minus-btn" class="stepper-btn" aria-label="1 kilo azalt">−</button>
+                    <span id="stepper-value" class="stepper-value">1 kg</span>
+                    <button type="button" id="weight-plus-btn" class="stepper-btn" aria-label="1 kilo artır">+</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 2. Teslimat Bilgileri -->
+              <div class="form-section">
+                <div class="form-section-label">
+                  <span>2. Teslimat Bilgileriniz</span>
+                </div>
+
+                <div class="field-grid two-col" style="margin-bottom:11px;">
+                  <div class="field-group">
+                    <label for="input-customer-name" class="field-label">Ad Soyad <span class="req-star">*</span></label>
+                    <input type="text" id="input-customer-name" class="text-input" placeholder="Örn. Ayşe Yılmaz" required />
+                  </div>
+                  <div class="field-group">
+                    <label for="input-phone" class="field-label">Telefon Numarası <span class="req-star">*</span></label>
+                    <input type="tel" id="input-phone" class="text-input" placeholder="05XX XXX XX XX" required />
+                  </div>
+                </div>
+
+                <div class="field-group" style="margin-bottom:10px;">
+                  <label for="input-site-name" class="field-label">Site İsmi <span class="req-star">*</span></label>
+                  <input type="text" id="input-site-name" class="text-input" placeholder="Site seçin veya yazın..." required />
+                  <div id="quick-sites" class="quick-sites"></div>
+                </div>
+
+                <div class="field-grid two-col">
+                  <div class="field-group">
+                    <label for="input-block-flat" class="field-label">Blok / Daire No</label>
+                    <input type="text" id="input-block-flat" class="text-input" placeholder="Örn. B Blok, Daire 8" />
+                  </div>
+                  <div class="field-group">
+                    <label for="input-note" class="field-label">Sipariş Notu</label>
+                    <input type="text" id="input-note" class="text-input" placeholder="İsteğe bağlı notunuz..." />
+                  </div>
+                </div>
+              </div>
+
+              <div class="order-summary-bar">
+                <div>
+                  <span class="summary-label">Seçilen Sipariş</span>
+                  <span id="summary-detail" class="summary-detail">1 kg × 950 ₺ • El Açması Pişmemiş Ev Mantısı</span>
+                </div>
+                <span id="summary-total" class="summary-total">950 ₺</span>
+              </div>
+
+              <button type="button" id="order-submit-btn" class="btn-primary">
+                <span id="order-submit-label">Siparişi Gönder — 950 ₺</span>
+              </button>
+            </form>
+          </div>
+
+          <!-- Sade Ürün Fotoğrafı & Bilgi Kartı -->
+          <div class="side-hero-card">
+            <img src="assets/hero-manti.jpg" alt="El açması taze pişmemiş ev mantısı" class="side-hero-photo" />
+            <div class="side-hero-body">
+              <h2 class="section-title" style="font-size:1.15rem; margin-bottom:6px;">Günlük Taze El Açması</h2>
+              <p id="hero-price-caption" style="font-size:0.86rem; color:var(--ink-secondary); margin:0;">
+                Sadece taze pişmemiş el mantısı • 950 ₺ / kg
+              </p>
+              <div class="trust-list">
+                <div class="trust-item">
+                  <span class="trust-value">%100 Çiğ</span>
+                  <span class="trust-label">Pişirmeye hazır</span>
+                </div>
+                <div class="trust-item">
+                  <span class="trust-value">Canlı Takip</span>
+                  <span class="trust-label">Anlık durum</span>
+                </div>
+                <div class="trust-item">
+                  <span class="trust-value">Siteye Teslim</span>
+                  <span class="trust-label">Soğuk zincir</span>
+                </div>
+              </div>
+              <button type="button" class="btn-secondary" data-nav="track" style="width:100%; margin-top:14px;">
+                Siparişlerimi Takip Et →
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ====================================================
+           VIEW 2: SİPARİŞLERİM / CANLI TAKİP
+           ==================================================== -->
+      <section class="view-panel" data-view="track" id="view-track">
+        <div class="tracker-shell">
+
+          <div class="customer-access-card">
+            <div class="card-title-row" style="margin-bottom:12px;">
+              <h2 class="section-title">Siparişlerim &amp; Canlı Takip</h2>
+              <span class="step-tag">Canlı Firebase</span>
+            </div>
+            <div id="customer-access-slot"></div>
+            <div id="recent-orders-strip" class="recent-orders-strip"></div>
+          </div>
+
+          <div id="tracker-content" style="display:flex; flex-direction:column; gap:16px;"></div>
+
+        </div>
+      </section>
+
+      <!-- ====================================================
+           VIEW 3: GİZLİ YÖNETİCİ PANELİ (Logo'ya 5x Tıkla)
+           ==================================================== -->
+      <section class="view-panel" data-view="admin" id="view-admin">
+
+        <!-- Google Sign-In Gate -->
+        <div id="admin-login-section" class="admin-login-wrap">
+          <div class="surface-card">
+            <div class="login-header">
+              <img src="assets/hatce-baci.jpg" alt="Hatçe Bacı Yönetici" class="login-avatar" />
+              <h2>Yönetici Girişi</h2>
+              <p>Firebase üzerinden canlı siparişleri ve hızlı site menüsünü yönetmek için yetkili Google hesabınızla giriş yapın.</p>
+            </div>
+
+            <div id="admin-auth-warning" class="closed-banner hidden" role="alert"></div>
+
+            <button type="button" id="admin-google-signin-btn" class="google-btn">
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
+              <span>Google ile Yönetici Girişi Yap</span>
+            </button>
+
+            <div id="admin-popup-fallback" class="hidden" style="margin-top:12px; text-align:center;">
+              <a id="admin-open-browser-link" href="#" target="_blank" rel="noopener noreferrer" class="btn-secondary">
+                Tarayıcıda Açıp Giriş Yap ↗
+              </a>
+            </div>
+
+            <button type="button" id="admin-back-btn" class="btn-secondary" style="width:100%; margin-top:12px;">
+              ← Müşteri Ekranına Dön
+            </button>
+          </div>
+        </div>
+
+        <!-- Authenticated Admin Dashboard -->
+        <div id="admin-dashboard-section" class="hidden">
+          <div class="admin-topbar">
+            <div>
+              <h2 class="section-title">Hatçe Bacı Canlı Yönetim Paneli</h2>
+              <p style="margin:3px 0 0; font-size:0.84rem; color:var(--ink-secondary);">
+                Firebase Firestore’a canlı bağlı — yaptığınız her değişiklik müşterilere anında yansır.
+              </p>
+            </div>
+            <div class="admin-actions">
+              <button type="button" id="admin-shop-toggle" class="btn-secondary">Atölye: Açık</button>
+              <button type="button" class="btn-secondary" data-nav="order">Müşteri Ekranı</button>
+              <button type="button" id="admin-logout-btn" class="btn-secondary">Çıkış Yap</button>
+            </div>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-card"><div class="stat-label">Aktif Sipariş</div><div id="stat-active-orders" class="stat-value accent">0</div></div>
+            <div class="stat-card"><div class="stat-label">Üretilecek Mantı</div><div id="stat-pending-kg" class="stat-value">0 kg</div></div>
+            <div class="stat-card"><div class="stat-label">Teslim Edilen</div><div id="stat-delivered" class="stat-value sage">0</div></div>
+            <div class="stat-card"><div class="stat-label">Toplam Ciro</div><div id="stat-revenue" class="stat-value">0 ₺</div></div>
+          </div>
+
+          <!-- Admin Sub-Tabs -->
+          <div class="filter-pills" style="margin-bottom:14px;">
+            <button type="button" class="filter-pill is-active" data-admin-subtab="orders">Canlı Siparişler</button>
+            <button type="button" class="filter-pill" data-admin-subtab="settings">Hızlı Site Menüsü &amp; Fiyat</button>
+            <button type="button" class="filter-pill" data-admin-subtab="customers">Kayıtlı Müşteriler</button>
+          </div>
+
+          <!-- Sub-Tab 1: Orders -->
+          <div id="admin-pane-orders">
+            <div class="admin-filter-bar">
+              <div id="admin-filter-pills" class="filter-pills"></div>
+              <input type="search" id="admin-search-input" class="text-input search-box" placeholder="Ad, telefon, site veya #kod ara..." />
+            </div>
+            <div id="admin-orders-list" class="admin-orders-list"></div>
+          </div>
+
+          <!-- Sub-Tab 2: Quick Sites & Price Control -->
+          <div id="admin-pane-settings" class="hidden">
+            <div class="admin-settings-box">
+              <div>
+                <h3 style="margin:0 0 8px; font-size:1rem;">Kilogram Fiyatı Ayarı</h3>
+                <p style="margin:0 0 10px; font-size:0.82rem; color:var(--ink-secondary);">
+                  Değiştirdiğiniz fiyat anında müşteri ekranına yansır.
+                </p>
+                <div class="access-row">
+                  <input type="number" id="admin-price-input" class="text-input" min="50" step="10" />
+                  <button type="button" id="admin-save-price-btn" class="btn-advance">Fiyatı Kaydet</button>
+                </div>
+              </div>
+
+              <div>
+                <h3 style="margin:0 0 8px; font-size:1rem;">Hızlı Site Seçimi Menüsü</h3>
+                <p style="margin:0 0 8px; font-size:0.82rem; color:var(--ink-secondary);">
+                  Sipariş ekranında çıkan hızlı site butonlarını buradan ekleyip kaldırabilirsiniz.
+                </p>
+                <div id="admin-site-tag-list" class="site-tag-list"></div>
+                <div class="access-row">
+                  <input type="text" id="admin-new-site-input" class="text-input" placeholder="Yeni site adı (örn. Akadia Modern 2)" />
+                  <button type="button" id="admin-add-site-btn" class="btn-advance">+ Site Ekle</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-Tab 3: Customers -->
+          <div id="admin-pane-customers" class="hidden">
+            <div class="surface-card">
+              <h3 style="margin:0 0 6px; font-size:1rem;">Telefon Numarasıyla Kayıtlı Müşteriler</h3>
+              <p style="margin:0 0 12px; font-size:0.82rem; color:var(--ink-secondary);">
+                İlk siparişten sonra müşteriler telefon numaralarıyla otomatik kaydedilir.
+              </p>
+              <div id="admin-customers-list"></div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Mobile Bottom Nav (Clean 2 Customer Tabs Only) -->
+  <nav class="mobile-nav" aria-label="Mobil menü">
+    <button type="button" class="mobile-nav-btn is-active" data-nav="order">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+      <span>Sipariş Ver</span>
+    </button>
+    <button type="button" class="mobile-nav-btn" data-nav="track">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <span>Siparişlerim</span>
+      <span class="nav-badge hidden" data-my-orders-badge>0</span>
+    </button>
+  </nav>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

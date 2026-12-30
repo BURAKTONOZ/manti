@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "hatce-baci-manti",
+    "production": "hatce-baci-manti"
+  }
+}

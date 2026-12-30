@@ -1,0 +1,442 @@
+/**
+ * Hatçe Bacı Mantıları — Canlı Firebase (Firestore + Google Auth) Servisi
+ * Proje: hatce-baci-manti (europe-west3, (default))
+ */
+
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged
+} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  writeBatch,
+  collection,
+  query,
+  where,
+  limit,
+  onSnapshot,
+  serverTimestamp
+} from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+
+export const ADMIN_EMAIL = 'buraktonoz@gmail.com';
+
+export const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyBg0A5ZlLwsRzOOzkiuS6j8xh6waFcf2so',
+  authDomain: 'hatce-baci-manti.firebaseapp.com',
+  projectId: 'hatce-baci-manti',
+  storageBucket: 'hatce-baci-manti.firebasestorage.app',
+  messagingSenderId: '279711324582',
+  appId: '1:279711324582:web:15c7e6aa73ad8036915767'
+};
+
+export const PRODUCT_NAME = 'El Açması Pişmemiş Ev Mantısı';
+
+export const DEFAULT_SHOP_CONFIG = {
+  pricePerKg: 950,
+  shopOpen: true,
+  quickSites: [
+    'Akadia Modern',
+    'Güneş Evleri Sitesi',
+    'Çınarlı Konaklar',
+    'Papatya Residence'
+  ]
+};
+
+export const ORDER_STAGES = [
+  {
+    key: 'alindi',
+    label: 'Sipariş Alındı',
+    shortLabel: 'Alındı',
+    progress: 10,
+    etaText: 'Tahmini 40-50 dk',
+    headline: 'Siparişiniz Hatçe Bacı’nın defterine yazıldı!',
+    speech: 'Hoş geldin kuzum! Siparişini hemen sıraya aldım, teyzeler tezgahı unlamaya başlıyor.',
+    nextActionLabel: 'Teyzelere Aktar (Mantı Yapılıyor)'
+  },
+  {
+    key: 'hazirlaniyor',
+    label: 'Mantı Yapılıyor',
+    shortLabel: 'Mantı Yapılıyor',
+    progress: 36,
+    etaText: 'Tahmini 25-35 dk',
+    headline: 'Teyzelerimiz mantınızı taze taze açıp büküyor!',
+    speech: 'Oklavayla incecik açıp tek tek elimizle büküyoruz. Pişmemiş, tane tane mis gibi ev mantısı oluyor!',
+    nextActionLabel: 'Paketleme Bandına Al'
+  },
+  {
+    key: 'paketlendi',
+    label: 'Paketleniyor / Hazır',
+    shortLabel: 'Paketlendi',
+    progress: 63,
+    etaText: 'Tahmini 15-20 dk',
+    headline: 'Paketleme ekibimiz kiloluk paketleri mühürlüyor!',
+    speech: 'Mantılarını tam gramajında tartıp hijyenik paketlere yerleştirdik. Sevkiyat aracına yüklenmek üzere!',
+    nextActionLabel: 'Sevkiyata Çıkar (Yolda)'
+  },
+  {
+    key: 'yolda',
+    label: 'Sevkiyat / Yolda',
+    shortLabel: 'Sevkiyat / Yolda',
+    progress: 86,
+    etaText: 'Tahmini 5-10 dk',
+    headline: 'Sevkiyat aracımız sitenize doğru yola çıktı!',
+    speech: 'Dağıtım aracımız sitenize yaklaşıyor. Taze pişmemiş mantınız birazdan kapınızda olacak!',
+    nextActionLabel: 'Teslim Edildi Yap'
+  },
+  {
+    key: 'teslim',
+    label: 'Teslim Edildi',
+    shortLabel: 'Teslim',
+    progress: 100,
+    etaText: 'Teslim Edildi',
+    headline: 'Mantınız teslim edildi, şimdiden afiyet olsun!',
+    speech: 'Ellerimize sağlık, sofranız bereketli olsun! Pişirme ipuçlarımıza göz atmayı unutma kuzum.',
+    nextActionLabel: null
+  }
+];
+
+const app = initializeApp(FIREBASE_CONFIG);
+export const auth = getAuth(app);
+export const db = getFirestore(app);
+
+export function normalizePhone(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 10 && digits.startsWith('5')) return `0${digits}`;
+  if (digits.length === 12 && digits.startsWith('90')) return `0${digits.slice(2)}`;
+  return digits;
+}
+
+export function formatPhoneDisplay(phone) {
+  const d = normalizePhone(phone);
+  if (d.length === 11 && d.startsWith('0')) {
+    return `${d.slice(0, 4)} ${d.slice(4, 7)} ${d.slice(7, 9)} ${d.slice(9, 11)}`;
+  }
+  return d || phone || '';
+}
+
+export function timestampToMillis(ts) {
+  if (!ts) return 0;
+  if (typeof ts.toMillis === 'function') return ts.toMillis();
+  if (typeof ts.seconds === 'number') return ts.seconds * 1000;
+  const parsed = Date.parse(ts);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+export function formatTimestampHourMin(ts) {
+  const ms = timestampToMillis(ts);
+  if (!ms) return '';
+  return new Date(ms).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+}
+
+function formatNowTime() {
+  return new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+}
+
+function generateCryptoOrderCode() {
+  const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  let suffix = '';
+  for (let i = 0; i < 8; i += 1) {
+    suffix += alphabet[bytes[i] % alphabet.length];
+  }
+  return `HB-${suffix}`;
+}
+
+export function handleFirestoreError(error, operationType, path) {
+  const u = auth.currentUser;
+  const info = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path,
+    authInfo: {
+      userId: u?.uid || null,
+      email: u?.email || null,
+      emailVerified: u?.emailVerified || false
+    }
+  };
+  console.error('Firestore Error:', JSON.stringify(info));
+  return info;
+}
+
+// ============================================================
+// Auth Helpers (1-Tap Google Sign-In — No Passwords!)
+// ============================================================
+
+export function isAdminUser(user) {
+  return Boolean(
+    user &&
+    user.emailVerified &&
+    String(user.email || '').toLowerCase() === ADMIN_EMAIL
+  );
+}
+
+export function subscribeAuth(callback) {
+  return onAuthStateChanged(auth, callback);
+}
+
+export async function signInWithGoogle() {
+  if (window.location.hostname === '127.0.0.1') {
+    const u = new URL(window.location.href);
+    u.hostname = 'localhost';
+    window.location.replace(u.toString());
+    return null;
+  }
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  const cred = await signInWithPopup(auth, provider);
+  return cred.user;
+}
+
+export async function signOutUser() {
+  await signOut(auth);
+}
+
+// ============================================================
+// Shop Config (config/shop — Public Catalog Read, Admin Write)
+// ============================================================
+
+export function subscribeShopConfig(onChange) {
+  const ref = doc(db, 'config', 'shop');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        onChange({
+          pricePerKg: Number(data.pricePerKg) || DEFAULT_SHOP_CONFIG.pricePerKg,
+          shopOpen: typeof data.shopOpen === 'boolean' ? data.shopOpen : true,
+          quickSites:
+            Array.isArray(data.quickSites) && data.quickSites.length > 0
+              ? data.quickSites
+              : [...DEFAULT_SHOP_CONFIG.quickSites]
+        });
+      } else {
+        onChange({ ...DEFAULT_SHOP_CONFIG, quickSites: [...DEFAULT_SHOP_CONFIG.quickSites] });
+      }
+    },
+    (err) => {
+      handleFirestoreError(err, 'get', 'config/shop');
+      onChange({ ...DEFAULT_SHOP_CONFIG, quickSites: [...DEFAULT_SHOP_CONFIG.quickSites] });
+    }
+  );
+}
+
+export async function saveShopConfig(config) {
+  const ref = doc(db, 'config', 'shop');
+  const payload = {
+    pricePerKg: Math.max(50, Math.min(10000, Number(config.pricePerKg) || 950)),
+    shopOpen: Boolean(config.shopOpen),
+    quickSites: Array.isArray(config.quickSites) && config.quickSites.length
+      ? config.quickSites.map((s) => String(s).trim()).filter(Boolean).slice(0, 30)
+      : ['Akadia Modern'],
+    updatedAt: serverTimestamp()
+  };
+  try {
+    await setDoc(ref, payload);
+    return payload;
+  } catch (err) {
+    handleFirestoreError(err, 'write', 'config/shop');
+    throw err;
+  }
+}
+
+// ============================================================
+// Customer Profile & Owner-Bound Orders
+// ============================================================
+
+export async function createOrderInFirestore({
+  user,
+  customerName,
+  phone,
+  siteName,
+  blockFlat,
+  note,
+  kilos,
+  unitPricePerKg
+}) {
+  if (!user || !user.uid) {
+    throw new Error('Sipariş verebilmek için lütfen Google ile tek tıkla devam edin.');
+  }
+
+  const normPhone = normalizePhone(phone);
+  if (!/^[0-9]{10,12}$/.test(normPhone)) {
+    throw new Error('Geçerli bir telefon numarası girin (örn. 05XX XXX XX XX).');
+  }
+
+  const cleanKilos = Math.max(1, Math.min(50, Math.round(Number(kilos) || 1)));
+  const cleanUnit = Math.max(50, Math.min(10000, Number(unitPricePerKg) || 950));
+  const code = generateCryptoOrderCode();
+  const nowStr = formatNowTime();
+
+  const orderDoc = {
+    code,
+    ownerId: user.uid,
+    customerName: customerName.trim().slice(0, 80),
+    phone: normPhone,
+    siteName: siteName.trim().slice(0, 100),
+    blockFlat: (blockFlat || '').trim().slice(0, 60),
+    note: (note || '').trim().slice(0, 240),
+    productName: PRODUCT_NAME,
+    kilos: cleanKilos,
+    unitPricePerKg: cleanUnit,
+    totalPrice: cleanKilos * cleanUnit,
+    status: 'alindi',
+    timeline: { alindi: nowStr },
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
+
+  const customerDoc = {
+    uid: user.uid,
+    name: orderDoc.customerName,
+    phone: normPhone,
+    siteName: orderDoc.siteName,
+    blockFlat: orderDoc.blockFlat,
+    updatedAt: serverTimestamp()
+  };
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'orders', code), orderDoc);
+  batch.set(doc(db, 'customers', user.uid), customerDoc);
+
+  try {
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, 'create', `orders/${code}`);
+    throw err;
+  }
+
+  return {
+    ...orderDoc,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+}
+
+export async function getMyCustomerProfile(uid) {
+  if (!uid) return null;
+  try {
+    const snap = await getDoc(doc(db, 'customers', uid));
+    return snap.exists() ? snap.data() : null;
+  } catch (err) {
+    handleFirestoreError(err, 'get', `customers/${uid}`);
+    return null;
+  }
+}
+
+export function subscribeMyOrders(uid, onChange) {
+  if (!uid) {
+    onChange([]);
+    return () => {};
+  }
+  const q = query(collection(db, 'orders'), where('ownerId', '==', uid), limit(50));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data())
+        .sort((a, b) => timestampToMillis(b.createdAt) - timestampToMillis(a.createdAt));
+      onChange(list);
+    },
+    (err) => {
+      handleFirestoreError(err, 'list', `orders?ownerId=${uid}`);
+    }
+  );
+}
+
+export async function getOwnedOrderByCode(rawCode) {
+  const clean = String(rawCode || '').trim().toUpperCase().replace(/^#/, '');
+  if (!clean) return null;
+  const fullCode = clean.startsWith('HB-') ? clean : `HB-${clean}`;
+  if (!/^HB-[A-Z0-9]{8,12}$/.test(fullCode)) return null;
+  try {
+    const snap = await getDoc(doc(db, 'orders', fullCode));
+    return snap.exists() ? snap.data() : null;
+  } catch (err) {
+    handleFirestoreError(err, 'get', `orders/${fullCode}`);
+    return null;
+  }
+}
+
+// ============================================================
+// Admin Realtime Subscriptions & Mutations (buraktonoz@gmail.com)
+// ============================================================
+
+export function subscribeAllOrdersForAdmin(onChange, onError) {
+  return onSnapshot(
+    query(collection(db, 'orders'), limit(200)),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data())
+        .sort((a, b) => timestampToMillis(b.createdAt) - timestampToMillis(a.createdAt));
+      onChange(list);
+    },
+    (err) => {
+      const info = handleFirestoreError(err, 'list', 'orders');
+      if (onError) onError(info);
+    }
+  );
+}
+
+export function subscribeAllCustomersForAdmin(onChange) {
+  return onSnapshot(
+    query(collection(db, 'customers'), limit(200)),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data())
+        .sort((a, b) => timestampToMillis(b.updatedAt) - timestampToMillis(a.updatedAt));
+      onChange(list);
+    },
+    (err) => {
+      handleFirestoreError(err, 'list', 'customers');
+    }
+  );
+}
+
+export async function updateOrderStatusInFirestore(order, newStatus) {
+  const targetIdx = ORDER_STAGES.findIndex((s) => s.key === newStatus);
+  if (targetIdx === -1) return null;
+
+  const nowText = formatNowTime();
+  const timeline = { ...(order.timeline || {}) };
+
+  ORDER_STAGES.forEach((stage, i) => {
+    if (i <= targetIdx) {
+      if (!timeline[stage.key]) timeline[stage.key] = nowText;
+    } else {
+      delete timeline[stage.key];
+    }
+  });
+
+  try {
+    await updateDoc(doc(db, 'orders', order.code), {
+      status: newStatus,
+      timeline,
+      updatedAt: serverTimestamp()
+    });
+    return { ...order, status: newStatus, timeline };
+  } catch (err) {
+    handleFirestoreError(err, 'update', `orders/${order.code}`);
+    throw err;
+  }
+}
+
+export async function deleteOrderInFirestore(orderCode) {
+  try {
+    await deleteDoc(doc(db, 'orders', orderCode));
+  } catch (err) {
+    handleFirestoreError(err, 'delete', `orders/${orderCode}`);
+    throw err;
+  }
+}
