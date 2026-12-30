@@ -1,24 +1,31 @@
 import {
+  DEFAULT_ADMIN_PRIVATE_CONFIG,
   DEFAULT_SHOP_CONFIG,
   ORDER_STAGES,
   PRODUCT_NAME,
+  applyCustomerBulkPaymentInFirestore,
   completeGoogleBridgeSignIn,
   createOrderInFirestore,
   deleteOrderInFirestore,
   formatPhoneDisplay,
   formatTimestampHourMin,
   getMyCustomerProfile,
+  getOrderPaidAmount,
+  getOrderRemainingAmount,
   getOwnedOrderByCode,
   isAdminUser,
   normalizePhone,
+  saveAdminPrivateConfig,
   saveShopConfig,
   signOutUser,
   startGoogleRedirectSignIn,
+  subscribeAdminPrivateConfig,
   subscribeAllCustomersForAdmin,
   subscribeAllOrdersForAdmin,
   subscribeAuth,
   subscribeMyOrders,
   subscribeShopConfig,
+  updateOrderPaymentInFirestore,
   updateOrderStatusInFirestore
 } from './firebase.js';
 import {
@@ -34,6 +41,25 @@ const LOCAL_KEYS = {
 };
 
 const KILO_PRESETS = [1, 2, 3, 4, 5];
+
+const HERO_SLIDES = [
+  {
+    heading: 'Piştiğinde Sofranızda Böyle!',
+    desc: (price) => `Günlük taze pişmemiş teslim • Evde 10 dakikada sıcacık sofra (${fmtTry(price)}/kg)`
+  },
+  {
+    heading: 'İncecik El Açması Hamur',
+    desc: () => 'Oklavayla elde açılır, %100 dana kıymayla tek tek bükülür'
+  },
+  {
+    heading: 'Tane Tane Çiğ Ev Mantısı',
+    desc: (price) => `Pişirmeye hazır, günlük taze üretim • ${fmtTry(price)} / kg`
+  },
+  {
+    heading: 'Kiloluk Hijyenik Paketler',
+    desc: () => 'Tam gramajında tartılıp soğuk zincirle sitenize ulaşır'
+  }
+];
 
 const STAGE_ICONS = {
   alindi: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg>`,
@@ -79,7 +105,9 @@ const state = {
   orderStep: 1, // 1: Mantı Vitrini & Kilo | 2: Akıllı Teslimat & Onay
   editingAddress: false,
   lastTrayKilos: 0,
+  heroSlideIdx: 0,
   shopConfig: { ...DEFAULT_SHOP_CONFIG, quickSites: [...DEFAULT_SHOP_CONFIG.quickSites] },
+  adminPrivateConfig: { ...DEFAULT_ADMIN_PRIVATE_CONFIG },
   selectedKilos: 1,
   workshopPreviewStage: 'factory',
   homeWorkshopMode: 'auto', // 'auto' (active order if exists, else full line) | 'all' (force full line preview)
@@ -106,6 +134,8 @@ const state = {
 let unsubMyOrders = null;
 let unsubAdminOrders = null;
 let unsubAdminCustomers = null;
+let unsubAdminPrivate = null;
+let heroSliderTimer = null;
 let transitionSwapTimer = null;
 let transitionEndTimer = null;
 let celebrationTimer = null;
@@ -595,6 +625,145 @@ function pulseStep1Total() {
   el.classList.add('is-price-pop');
 }
 
+// ============================================================
+// 4-Photo Auto-Cycling Mantı Showcase Slider
+// ============================================================
+
+function renderHeroSlide() {
+  const idx = ((state.heroSlideIdx % HERO_SLIDES.length) + HERO_SLIDES.length) % HERO_SLIDES.length;
+  state.heroSlideIdx = idx;
+  const slideMeta = HERO_SLIDES[idx];
+
+  document.querySelectorAll('#hero-slides-track .hero-slide').forEach((img, i) => {
+    img.classList.toggle('is-active', i === idx);
+  });
+  document.querySelectorAll('#hero-slider-dots .hero-dot').forEach((dot, i) => {
+    dot.classList.toggle('is-active', i === idx);
+  });
+
+  const headEl = document.getElementById('hero-slide-heading');
+  const descEl = document.getElementById('hero-price-caption');
+  if (headEl) headEl.textContent = slideMeta.heading;
+  if (descEl) descEl.textContent = slideMeta.desc(state.shopConfig.pricePerKg);
+}
+
+function goHeroSlide(nextIdx) {
+  state.heroSlideIdx = ((nextIdx % HERO_SLIDES.length) + HERO_SLIDES.length) % HERO_SLIDES.length;
+  renderHeroSlide();
+  restartHeroSliderTimer();
+}
+
+function restartHeroSliderTimer() {
+  clearInterval(heroSliderTimer);
+  if (prefersReducedMotion()) return;
+  heroSliderTimer = setInterval(() => {
+    if (state.activeView === 'order' && state.orderStep === 1) {
+      state.heroSlideIdx = (state.heroSlideIdx + 1) % HERO_SLIDES.length;
+      renderHeroSlide();
+    }
+  }, 3200);
+}
+
+// ============================================================
+// Payment Badges & iPhone / Android SMS + WhatsApp IBAN Sender
+// ============================================================
+
+function getOrderPaymentMeta(order) {
+  const total = Math.max(0, Number(order?.totalPrice) || 0);
+  const paid = getOrderPaidAmount(order);
+  const remaining = getOrderRemainingAmount(order);
+  if (remaining <= 0 && total > 0) {
+    return { kind: 'paid', paid, remaining: 0, total, label: '✓ Ödendi • Borç Yok' };
+  }
+  if (paid > 0) {
+    return {
+      kind: 'partial',
+      paid,
+      remaining,
+      total,
+      label: `Ödenen: ${fmtTry(paid)} • Kalan: ${fmtTry(remaining)}`
+    };
+  }
+  return {
+    kind: 'unpaid',
+    paid: 0,
+    remaining,
+    total,
+    label: `Ödeme Bekleniyor: ${fmtTry(remaining)}`
+  };
+}
+
+function renderOrderPaymentBadge(order) {
+  const meta = getOrderPaymentMeta(order);
+  return `<span class="pay-badge pay-${meta.kind}">${esc(meta.label)}</span>`;
+}
+
+function isIOSDevice() {
+  const ua = navigator.userAgent || '';
+  return /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+function toInternationalTrPhone(rawPhone) {
+  const d = normalizePhone(rawPhone);
+  if (!d) return '';
+  if (d.length === 11 && d.startsWith('0')) return `90${d.slice(1)}`;
+  if (d.length === 10 && d.startsWith('5')) return `90${d}`;
+  if (d.length === 12 && d.startsWith('90')) return d;
+  return d;
+}
+
+function buildIbanMessage({ customerName, amountDue, orderCode, kilos, isBulkCari = false, configOverride = null }) {
+  const cfg = configOverride || state.adminPrivateConfig || DEFAULT_ADMIN_PRIVATE_CONFIG;
+  const nameText = String(customerName || 'Değerli Müşterimiz').trim();
+  const lines = [];
+  if (isBulkCari) {
+    lines.push(`Merhaba ${nameText}, Hatçe Bacı Mantıları siparişleriniz için kalan toplam tutar: ${fmtTry(amountDue)}.`);
+  } else {
+    const kiloPart = kilos ? ` (${fmtKg(kilos)})` : '';
+    const codePart = orderCode ? ` #${orderCode}` : '';
+    lines.push(`Merhaba ${nameText}, Hatçe Bacı Mantıları${codePart} siparişiniz${kiloPart} için kalan ödeme tutarı: ${fmtTry(amountDue)}.`);
+  }
+  lines.push('');
+  if (cfg.iban) lines.push(`IBAN: ${cfg.iban}`);
+  if (cfg.accountHolder) lines.push(`Alıcı: ${cfg.accountHolder}${cfg.bankName ? ` (${cfg.bankName})` : ''}`);
+  else if (cfg.bankName) lines.push(`Banka: ${cfg.bankName}`);
+  lines.push('');
+  lines.push('Şimdiden afiyet olsun! 🥟');
+  return lines.join('\n');
+}
+
+function ensureAdminIbanConfigured() {
+  if (String(state.adminPrivateConfig?.iban || '').trim().length >= 10) {
+    return true;
+  }
+  state.adminSubTab = 'settings';
+  renderAdminView();
+  showToast('Önce Ayarlar sekmesinden gizli IBAN bilginizi kaydedin.', 'accent');
+  setTimeout(() => {
+    document.getElementById('admin-iban-input')?.focus();
+  }, 150);
+  return false;
+}
+
+function launchPaymentMessage(channel, { phone, customerName, amountDue, orderCode, kilos, isBulkCari = false }) {
+  if (!ensureAdminIbanConfigured()) return;
+  const intl = toInternationalTrPhone(phone);
+  if (!intl) {
+    showToast('Müşteri telefon numarası bulunamadı.', 'accent');
+    return;
+  }
+  const msg = buildIbanMessage({ customerName, amountDue, orderCode, kilos, isBulkCari });
+  if (channel === 'wa') {
+    const waUrl = `https://wa.me/${intl}?text=${encodeURIComponent(msg)}`;
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  // iPhone (iOS) uses &body= while Android uses ?body=
+  const sep = isIOSDevice() ? '&' : '?';
+  const smsUrl = `sms:+${intl}${sep}body=${encodeURIComponent(msg)}`;
+  window.location.href = smsUrl;
+}
+
 function renderOrderView() {
   const { pricePerKg, shopOpen, quickSites } = state.shopConfig;
   const total = state.selectedKilos * pricePerKg;
@@ -603,6 +772,7 @@ function renderOrderView() {
 
   renderHomeWorkshopCard();
   renderMantiTrayVisual(state.selectedKilos);
+  renderHeroSlide();
 
   document.getElementById('shop-closed-banner')?.classList.toggle('hidden', shopOpen);
 
@@ -631,9 +801,6 @@ function renderOrderView() {
   // Step 1 showcase & kilo controls
   const unitBadge = document.getElementById('raw-unit-price-badge');
   if (unitBadge) unitBadge.textContent = `${fmtTry(pricePerKg)} / kg`;
-
-  const heroCap = document.getElementById('hero-price-caption');
-  if (heroCap) heroCap.textContent = `%100 dana kıymalı, incecik elde açılmış taze çiğ mantı • ${fmtTry(pricePerKg)} / kg`;
 
   const presetsEl = document.getElementById('weight-presets');
   if (presetsEl) {
@@ -721,6 +888,7 @@ function renderOrderView() {
 
 function renderTrackerView() {
   const accessSlot = document.getElementById('customer-access-slot');
+  const balanceSlot = document.getElementById('customer-balance-slot');
   const recentStrip = document.getElementById('recent-orders-strip');
   const trackerContent = document.getElementById('tracker-content');
 
@@ -769,6 +937,32 @@ function renderTrackerView() {
 
   const orders = state.myOrders;
 
+  // Customer cumulative balance summary ("Ödendi • Borç Yok" vs "Kalan Ödeme")
+  if (balanceSlot) {
+    if (!orders.length) {
+      balanceSlot.innerHTML = '';
+    } else {
+      const totalSum = orders.reduce((acc, o) => acc + (Number(o.totalPrice) || 0), 0);
+      const paidSum = orders.reduce((acc, o) => acc + getOrderPaidAmount(o), 0);
+      const remSum = orders.reduce((acc, o) => acc + getOrderRemainingAmount(o), 0);
+      if (remSum <= 0) {
+        balanceSlot.innerHTML = `
+          <div class="customer-balance-banner is-clear">
+            <span>✓ Tüm siparişleriniz ödendi • Borcunuz yok</span>
+            <span>Toplam: ${fmtTry(totalSum)}</span>
+          </div>
+        `;
+      } else {
+        balanceSlot.innerHTML = `
+          <div class="customer-balance-banner is-due">
+            <span>Hesap Özeti • Ödenen: ${fmtTry(paidSum)}</span>
+            <span>Kalan Ödeme: ${fmtTry(remSum)}</span>
+          </div>
+        `;
+      }
+    }
+  }
+
   if (recentStrip) {
     if (!orders.length) {
       recentStrip.innerHTML = '';
@@ -781,10 +975,11 @@ function renderTrackerView() {
         .map((o) => {
           const st = ORDER_STAGES.find((s) => s.key === o.status) || ORDER_STAGES[0];
           const isActive = o.code === state.selectedTrackCode;
+          const isPaid = getOrderRemainingAmount(o) <= 0;
           return `
             <button type="button" class="recent-order-pill ${isActive ? 'is-active' : ''}" data-select-code="${esc(o.code)}">
               <span>#${esc(o.code)}</span>
-              <span style="opacity:0.8;">• ${fmtKg(o.kilos)} (${esc(st.shortLabel)})</span>
+              <span style="opacity:0.82;">• ${fmtKg(o.kilos)} (${esc(st.shortLabel)})${isPaid ? ' ✓' : ''}</span>
             </button>
           `;
         })
@@ -883,8 +1078,8 @@ function renderTrackerView() {
             <span class="detail-item-value" style="color:var(--brand-primary);">${fmtTry(tracked.totalPrice)}</span>
           </div>
           <div>
-            <span class="detail-item-label">Sipariş Saati</span>
-            <span class="detail-item-value">${esc(tracked.timeline?.alindi || formatTimestampHourMin(tracked.createdAt))}</span>
+            <span class="detail-item-label">Ödeme Durumu</span>
+            <span class="detail-item-value" style="margin-top:4px;">${renderOrderPaymentBadge(tracked)}</span>
           </div>
         </div>
       </div>
@@ -931,10 +1126,12 @@ function attachScopedListeners() {
     state.welcomedAdmin = false;
     if (unsubAdminOrders) { unsubAdminOrders(); unsubAdminOrders = null; }
     if (unsubAdminCustomers) { unsubAdminCustomers(); unsubAdminCustomers = null; }
+    if (unsubAdminPrivate) { unsubAdminPrivate(); unsubAdminPrivate = null; }
     state.adminOrders = [];
     state.adminCustomers = [];
+    state.adminPrivateConfig = { ...DEFAULT_ADMIN_PRIVATE_CONFIG };
     if (state.activeView === 'admin') {
-      switchView('order');
+      switchView('order', { animate: false });
     }
     return;
   }
@@ -963,6 +1160,81 @@ function attachScopedListeners() {
       renderAdminView();
     });
   }
+  if (!unsubAdminPrivate) {
+    unsubAdminPrivate = subscribeAdminPrivateConfig((privCfg) => {
+      state.adminPrivateConfig = privCfg;
+      renderAdminView();
+    });
+  }
+}
+
+function renderAdminIbanPreview() {
+  const previewEl = document.getElementById('admin-iban-preview');
+  if (!previewEl) return;
+  const ibanVal = document.getElementById('admin-iban-input')?.value ?? state.adminPrivateConfig.iban;
+  const holderVal = document.getElementById('admin-holder-input')?.value ?? state.adminPrivateConfig.accountHolder;
+  const bankVal = document.getElementById('admin-bank-input')?.value ?? state.adminPrivateConfig.bankName;
+
+  previewEl.textContent = buildIbanMessage({
+    customerName: 'Ayşe Yılmaz',
+    amountDue: state.shopConfig.pricePerKg * 2,
+    orderCode: 'HB-7K4M9P2X',
+    kilos: 2,
+    configOverride: {
+      iban: ibanVal || 'TR00 0000 0000 0000 0000 0000 00',
+      accountHolder: holderVal || 'Burak Tonoz',
+      bankName: bankVal || ''
+    }
+  });
+}
+
+function buildAdminCustomerCariList(orders, customers) {
+  const map = new Map();
+  customers.forEach((c) => {
+    map.set(c.uid, {
+      uid: c.uid,
+      name: c.name || 'Müşteri',
+      phone: c.phone || '',
+      siteName: c.siteName || '',
+      blockFlat: c.blockFlat || '',
+      orders: []
+    });
+  });
+
+  orders.forEach((o) => {
+    const key = o.ownerId || `phone:${o.phone || o.code}`;
+    if (!map.has(key)) {
+      map.set(key, {
+        uid: key,
+        name: o.customerName || 'Müşteri',
+        phone: o.phone || '',
+        siteName: o.siteName || '',
+        blockFlat: o.blockFlat || '',
+        orders: []
+      });
+    }
+    const entry = map.get(key);
+    entry.orders.push(o);
+    if (!entry.phone && o.phone) entry.phone = o.phone;
+    if (!entry.siteName && o.siteName) entry.siteName = o.siteName;
+  });
+
+  return Array.from(map.values())
+    .map((entry) => {
+      const totalKg = entry.orders.reduce((acc, o) => acc + (Number(o.kilos) || 0), 0);
+      const totalPrice = entry.orders.reduce((acc, o) => acc + (Number(o.totalPrice) || 0), 0);
+      const totalPaid = entry.orders.reduce((acc, o) => acc + getOrderPaidAmount(o), 0);
+      const totalRemaining = entry.orders.reduce((acc, o) => acc + getOrderRemainingAmount(o), 0);
+      return {
+        ...entry,
+        orderCount: entry.orders.length,
+        totalKg,
+        totalPrice,
+        totalPaid,
+        totalRemaining
+      };
+    })
+    .sort((a, b) => b.totalRemaining - a.totalRemaining || b.orderCount - a.orderCount);
 }
 
 function renderAdminView() {
@@ -990,11 +1262,17 @@ function renderAdminView() {
   const delOrds = orders.filter((o) => o.status === 'teslim');
   const pendingKg = activeOrds.reduce((a, o) => a + Number(o.kilos || 0), 0);
   const revenue = orders.reduce((a, o) => a + Number(o.totalPrice || 0), 0);
+  const collected = orders.reduce((a, o) => a + getOrderPaidAmount(o), 0);
+  const pendingBalance = orders.reduce((a, o) => a + getOrderRemainingAmount(o), 0);
 
   document.getElementById('stat-active-orders').textContent = activeOrds.length;
   document.getElementById('stat-pending-kg').textContent = fmtKg(pendingKg);
   document.getElementById('stat-delivered').textContent = delOrds.length;
   document.getElementById('stat-revenue').textContent = fmtTry(revenue);
+  const colEl = document.getElementById('stat-collected');
+  if (colEl) colEl.textContent = fmtTry(collected);
+  const pendBalEl = document.getElementById('stat-pending-balance');
+  if (pendBalEl) pendBalEl.textContent = fmtTry(pendingBalance);
 
   const toggleBtn = document.getElementById('admin-shop-toggle');
   if (toggleBtn) {
@@ -1012,6 +1290,15 @@ function renderAdminView() {
   if (priceInput && document.activeElement !== priceInput) {
     priceInput.value = state.shopConfig.pricePerKg;
   }
+
+  const ibanInput = document.getElementById('admin-iban-input');
+  const holderInput = document.getElementById('admin-holder-input');
+  const bankInput = document.getElementById('admin-bank-input');
+  if (ibanInput && document.activeElement !== ibanInput) ibanInput.value = state.adminPrivateConfig.iban || '';
+  if (holderInput && document.activeElement !== holderInput) holderInput.value = state.adminPrivateConfig.accountHolder || '';
+  if (bankInput && document.activeElement !== bankInput) bankInput.value = state.adminPrivateConfig.bankName || '';
+  renderAdminIbanPreview();
+
   const siteTagList = document.getElementById('admin-site-tag-list');
   if (siteTagList) {
     siteTagList.innerHTML = state.shopConfig.quickSites
@@ -1024,23 +1311,64 @@ function renderAdminView() {
       .join('');
   }
 
+  // Customers & Cumulative Cari Balance Tab
   const custList = document.getElementById('admin-customers-list');
   if (custList) {
-    if (!state.adminCustomers.length) {
+    const cariList = buildAdminCustomerCariList(orders, state.adminCustomers);
+    if (!cariList.length) {
       custList.innerHTML = `<div class="empty-state"><p style="margin:0;">Henüz kayıtlı müşteri yok.</p></div>`;
     } else {
       custList.innerHTML = `
-        <div class="customer-list-grid">
-          ${state.adminCustomers
+        <div class="customer-cari-list">
+          ${cariList
             .map((c) => {
-              const count = orders.filter((o) => o.ownerId === c.uid).length;
+              const hasDebt = c.totalRemaining > 0;
+              const badgeHtml = hasDebt
+                ? `<span class="pay-badge pay-unpaid">Kalan Borç: ${fmtTry(c.totalRemaining)}</span>`
+                : `<span class="pay-badge pay-paid">✓ Borç Yok</span>`;
               return `
-                <div class="customer-mini-card">
-                  <div style="font-weight:800; font-size:0.92rem;">${esc(c.name)}</div>
-                  <div style="color:var(--brand-primary); font-weight:700; margin-top:2px;">${esc(formatPhoneDisplay(c.phone))}</div>
-                  <div style="color:var(--ink-secondary); margin-top:4px;">🏠 ${esc(c.siteName)}${c.blockFlat ? ` • ${esc(c.blockFlat)}` : ''}</div>
-                  <div style="color:var(--ink-muted); font-size:0.76rem; margin-top:4px;">Toplam ${count} sipariş</div>
-                </div>
+                <article class="customer-cari-card">
+                  <div class="cari-head">
+                    <div>
+                      <div style="font-weight:800; font-size:0.96rem; display:flex; flex-wrap:wrap; align-items:center; gap:7px;">
+                        <span>${esc(c.name)}</span>
+                        ${badgeHtml}
+                      </div>
+                      <div style="font-size:0.81rem; color:var(--ink-secondary); margin-top:3px;">
+                        <strong>${esc(formatPhoneDisplay(c.phone))}</strong> • 🏠 ${esc(c.siteName)}${c.blockFlat ? ` (${esc(c.blockFlat)})` : ''} • ${c.orderCount} sipariş (${fmtKg(c.totalKg)})
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="cari-metrics">
+                    <div class="cari-metric-box">
+                      <span class="cari-metric-label">Toplam Sipariş</span>
+                      <span class="cari-metric-val">${fmtTry(c.totalPrice)}</span>
+                    </div>
+                    <div class="cari-metric-box">
+                      <span class="cari-metric-label">Toplam Ödenen</span>
+                      <span class="cari-metric-val" style="color:var(--brand-sage);">${fmtTry(c.totalPaid)}</span>
+                    </div>
+                    <div class="cari-metric-box">
+                      <span class="cari-metric-label">Kalan Bakiye</span>
+                      <span class="cari-metric-val" style="color:${hasDebt ? 'var(--brand-primary)' : 'var(--brand-sage)'};">${fmtTry(c.totalRemaining)}</span>
+                    </div>
+                  </div>
+
+                  ${
+                    hasDebt
+                      ? `
+                        <div class="cari-actions">
+                          <input type="number" class="pay-inline-input" min="1" max="${c.totalRemaining}" step="50" placeholder="Ödenen ₺" data-cari-input="${esc(c.uid)}" />
+                          <button type="button" class="btn-secondary" data-cari-pay="${esc(c.uid)}" style="padding:7px 11px; font-size:0.77rem;">Tahsilat İşle</button>
+                          <button type="button" class="btn-pay-full" data-cari-pay-full="${esc(c.uid)}">✓ Tüm Borcu Kapat</button>
+                          <button type="button" class="btn-sms" data-send-sms-cari="${esc(c.uid)}">💬 SMS IBAN</button>
+                          <button type="button" class="btn-wa" data-send-wa-cari="${esc(c.uid)}">WhatsApp IBAN</button>
+                        </div>
+                      `
+                      : ''
+                  }
+                </article>
               `;
             })
             .join('')}
@@ -1049,10 +1377,12 @@ function renderAdminView() {
     }
   }
 
-  const counts = { all: orders.length };
+  const unpaidCount = orders.filter((o) => getOrderRemainingAmount(o) > 0).length;
+  const counts = { all: orders.length, unpaid: unpaidCount };
   ORDER_STAGES.forEach((s) => { counts[s.key] = orders.filter((o) => o.status === s.key).length; });
   const filters = [
     { key: 'all', label: `Tümü (${counts.all})` },
+    { key: 'unpaid', label: `Ödeme Bekleyen (${counts.unpaid})` },
     ...ORDER_STAGES.map((s) => ({ key: s.key, label: `${s.shortLabel} (${counts[s.key]})` }))
   ];
   document.getElementById('admin-filter-pills').innerHTML = filters
@@ -1061,7 +1391,12 @@ function renderAdminView() {
 
   const q = state.adminSearch.trim().toLowerCase();
   const filtered = orders.filter((o) => {
-    const okSt = state.adminFilter === 'all' || o.status === state.adminFilter;
+    const okSt =
+      state.adminFilter === 'all'
+        ? true
+        : state.adminFilter === 'unpaid'
+          ? getOrderRemainingAmount(o) > 0
+          : o.status === state.adminFilter;
     const okQ =
       !q ||
       String(o.customerName || '').toLowerCase().includes(q) ||
@@ -1082,6 +1417,9 @@ function renderAdminView() {
       const sIdx = Math.max(0, ORDER_STAGES.findIndex((s) => s.key === o.status));
       const st = ORDER_STAGES[sIdx];
       const nextSt = ORDER_STAGES[sIdx + 1] || null;
+      const paid = getOrderPaidAmount(o);
+      const rem = getOrderRemainingAmount(o);
+      const isFullyPaid = rem <= 0;
       return `
         <article class="admin-order-card">
           <div class="order-card-head">
@@ -1089,6 +1427,7 @@ function renderAdminView() {
               <h3 class="order-customer-name">
                 <span>${esc(o.customerName)}</span>
                 <span class="status-badge status-${esc(st.key)}">${esc(st.label)}</span>
+                ${renderOrderPaymentBadge(o)}
               </h3>
               <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:4px;">
                 <span class="site-badge">🏠 ${esc(o.siteName)}${o.blockFlat ? ` • ${esc(o.blockFlat)}` : ''}</span>
@@ -1102,6 +1441,25 @@ function renderAdminView() {
             <div class="order-price-col">
               <span class="order-qty-pill">${fmtKg(o.kilos)}</span>
               <span class="order-total-text">${fmtTry(o.totalPrice)}</span>
+            </div>
+          </div>
+
+          <!-- Ödeme Takibi & Tek Tık IBAN Gönderimi -->
+          <div class="admin-pay-box">
+            <div class="admin-pay-summary">
+              <span>Ödenen: <strong style="color:var(--brand-sage);">${fmtTry(paid)}</strong></span>
+              <span>Kalan: <strong style="color:${isFullyPaid ? 'var(--brand-sage)' : 'var(--brand-primary)'};">${fmtTry(rem)}</strong></span>
+            </div>
+            <div class="admin-pay-controls">
+              ${
+                !isFullyPaid
+                  ? `<button type="button" class="btn-pay-full" data-pay-full="${esc(o.code)}">✓ Tamamı Ödendi</button>`
+                  : `<button type="button" class="btn-secondary" data-pay-reset="${esc(o.code)}" style="padding:6px 10px; font-size:0.75rem;">Ödemeyi Sıfırla</button>`
+              }
+              <input type="number" class="pay-inline-input" min="0" max="${Number(o.totalPrice) || 0}" step="50" value="${paid}" aria-label="Ödenen tutar" data-pay-input="${esc(o.code)}" />
+              <button type="button" class="btn-secondary" data-pay-save="${esc(o.code)}" style="padding:6px 10px; font-size:0.76rem;">Tutarı Kaydet</button>
+              <button type="button" class="btn-sms" data-send-sms-order="${esc(o.code)}">💬 SMS IBAN</button>
+              <button type="button" class="btn-wa" data-send-wa-order="${esc(o.code)}">WhatsApp IBAN</button>
             </div>
           </div>
 
@@ -1532,6 +1890,168 @@ function initEvents() {
       return;
     }
 
+    const heroDot = e.target.closest('[data-hero-dot]');
+    if (heroDot) {
+      goHeroSlide(Number(heroDot.dataset.heroDot));
+      return;
+    }
+
+    if (e.target.closest('#hero-slides-track')) {
+      goHeroSlide(state.heroSlideIdx + 1);
+      return;
+    }
+
+    const payFullBtn = e.target.closest('[data-pay-full]');
+    if (payFullBtn) {
+      const code = payFullBtn.dataset.payFull;
+      const ord = state.adminOrders.find((o) => o.code === code);
+      if (ord) {
+        try {
+          await updateOrderPaymentInFirestore(ord, ord.totalPrice);
+          showToast(`#${code} tamamı ödendi olarak işaretlendi!`, 'success');
+        } catch {
+          showToast('Ödeme güncellenemedi.', 'accent');
+        }
+      }
+      return;
+    }
+
+    const payResetBtn = e.target.closest('[data-pay-reset]');
+    if (payResetBtn) {
+      const code = payResetBtn.dataset.payReset;
+      const ord = state.adminOrders.find((o) => o.code === code);
+      if (ord) {
+        try {
+          await updateOrderPaymentInFirestore(ord, 0);
+          showToast(`#${code} ödeme tutarı sıfırlandı.`, 'accent');
+        } catch {
+          showToast('Ödeme güncellenemedi.', 'accent');
+        }
+      }
+      return;
+    }
+
+    const paySaveBtn = e.target.closest('[data-pay-save]');
+    if (paySaveBtn) {
+      const code = paySaveBtn.dataset.paySave;
+      const ord = state.adminOrders.find((o) => o.code === code);
+      const inp = document.querySelector(`[data-pay-input="${CSS.escape(code)}"]`);
+      if (ord && inp) {
+        const val = Number(inp.value);
+        if (Number.isNaN(val) || val < 0) {
+          showToast('Geçerli bir ödeme tutarı girin.', 'accent');
+          return;
+        }
+        try {
+          await updateOrderPaymentInFirestore(ord, val);
+          const capped = Math.min(Number(ord.totalPrice) || 0, Math.round(val));
+          showToast(`#${code} ödenen tutar ${fmtTry(capped)} olarak kaydedildi!`, 'success');
+        } catch {
+          showToast('Ödeme kaydedilemedi.', 'accent');
+        }
+      }
+      return;
+    }
+
+    const smsOrderBtn = e.target.closest('[data-send-sms-order]');
+    if (smsOrderBtn) {
+      const ord = state.adminOrders.find((o) => o.code === smsOrderBtn.dataset.sendSmsOrder);
+      if (ord) {
+        const due = getOrderRemainingAmount(ord) || Number(ord.totalPrice) || 0;
+        launchPaymentMessage('sms', {
+          phone: ord.phone,
+          customerName: ord.customerName,
+          amountDue: due,
+          orderCode: ord.code,
+          kilos: ord.kilos
+        });
+      }
+      return;
+    }
+
+    const waOrderBtn = e.target.closest('[data-send-wa-order]');
+    if (waOrderBtn) {
+      const ord = state.adminOrders.find((o) => o.code === waOrderBtn.dataset.sendWaOrder);
+      if (ord) {
+        const due = getOrderRemainingAmount(ord) || Number(ord.totalPrice) || 0;
+        launchPaymentMessage('wa', {
+          phone: ord.phone,
+          customerName: ord.customerName,
+          amountDue: due,
+          orderCode: ord.code,
+          kilos: ord.kilos
+        });
+      }
+      return;
+    }
+
+    const cariPayBtn = e.target.closest('[data-cari-pay]');
+    if (cariPayBtn) {
+      const uid = cariPayBtn.dataset.cariPay;
+      const inp = document.querySelector(`[data-cari-input="${CSS.escape(uid)}"]`);
+      const amount = Number(inp?.value);
+      if (!amount || amount <= 0) {
+        showToast('Lütfen tahsil edilen tutarı girin.', 'accent');
+        return;
+      }
+      const cari = buildAdminCustomerCariList(state.adminOrders, state.adminCustomers).find((c) => c.uid === uid);
+      if (cari) {
+        try {
+          const { appliedAmount, updatedCount } = await applyCustomerBulkPaymentInFirestore(cari.orders, amount);
+          if (inp) inp.value = '';
+          showToast(`${cari.name} hesabına ${fmtTry(appliedAmount)} işlendi (${updatedCount} sipariş güncellendi)!`, 'success');
+        } catch {
+          showToast('Tahsilat işlenemedi.', 'accent');
+        }
+      }
+      return;
+    }
+
+    const cariFullBtn = e.target.closest('[data-cari-pay-full]');
+    if (cariFullBtn) {
+      const uid = cariFullBtn.dataset.cariPayFull;
+      const cari = buildAdminCustomerCariList(state.adminOrders, state.adminCustomers).find((c) => c.uid === uid);
+      if (cari && cari.totalRemaining > 0) {
+        try {
+          const { appliedAmount } = await applyCustomerBulkPaymentInFirestore(cari.orders, cari.totalRemaining);
+          showToast(`${cari.name} hesabının tüm borcu (${fmtTry(appliedAmount)}) kapatıldı!`, 'success');
+        } catch {
+          showToast('Borç kapatılamadı.', 'accent');
+        }
+      }
+      return;
+    }
+
+    const smsCariBtn = e.target.closest('[data-send-sms-cari]');
+    if (smsCariBtn) {
+      const uid = smsCariBtn.dataset.sendSmsCari;
+      const cari = buildAdminCustomerCariList(state.adminOrders, state.adminCustomers).find((c) => c.uid === uid);
+      if (cari) {
+        launchPaymentMessage('sms', {
+          phone: cari.phone,
+          customerName: cari.name,
+          amountDue: cari.totalRemaining,
+          isBulkCari: true
+        });
+      }
+      return;
+    }
+
+    const waCariBtn = e.target.closest('[data-send-wa-cari]');
+    if (waCariBtn) {
+      const uid = waCariBtn.dataset.sendWaCari;
+      const cari = buildAdminCustomerCariList(state.adminOrders, state.adminCustomers).find((c) => c.uid === uid);
+      if (cari) {
+        launchPaymentMessage('wa', {
+          phone: cari.phone,
+          customerName: cari.name,
+          amountDue: cari.totalRemaining,
+          isBulkCari: true
+        });
+      }
+      return;
+    }
+
     const remSite = e.target.closest('[data-remove-site]');
     if (remSite) {
       const target = remSite.dataset.removeSite;
@@ -1615,6 +2135,26 @@ function initEvents() {
     }
   });
 
+  ['admin-iban-input', 'admin-holder-input', 'admin-bank-input'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('input', renderAdminIbanPreview);
+  });
+
+  document.getElementById('admin-save-iban-btn')?.addEventListener('click', async () => {
+    const iban = (document.getElementById('admin-iban-input')?.value || '').trim();
+    const accountHolder = (document.getElementById('admin-holder-input')?.value || '').trim();
+    const bankName = (document.getElementById('admin-bank-input')?.value || '').trim();
+    if (iban && iban.replace(/\s+/g, '').length < 16) {
+      showToast('Lütfen geçerli bir IBAN girin (TR...).', 'accent');
+      return;
+    }
+    try {
+      await saveAdminPrivateConfig({ iban, accountHolder, bankName });
+      showToast('Gizli IBAN bilgileriniz kaydedildi!', 'success');
+    } catch {
+      showToast('IBAN kaydedilemedi. Yönetici yetkinizi kontrol edin.', 'accent');
+    }
+  });
+
   document.getElementById('admin-search-input')?.addEventListener('input', (e) => {
     state.adminSearch = e.target.value;
     renderAdminView();
@@ -1653,6 +2193,7 @@ function boot() {
   }, 14000);
 
   renderAll();
+  restartHeroSliderTimer();
   handleAuthBridgeReturn();
 }
 

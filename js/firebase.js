@@ -370,6 +370,7 @@ export async function createOrderInFirestore({
     kilos: cleanKilos,
     unitPricePerKg: cleanUnit,
     totalPrice: cleanKilos * cleanUnit,
+    paidAmount: 0,
     status: 'alindi',
     timeline: { alindi: nowStr },
     createdAt: serverTimestamp(),
@@ -518,4 +519,139 @@ export async function deleteOrderInFirestore(orderCode) {
     handleFirestoreError(err, 'delete', `orders/${orderCode}`);
     throw err;
   }
+}
+
+// ============================================================
+// Payment Tracking & Private Admin IBAN Config
+// ============================================================
+
+export const DEFAULT_ADMIN_PRIVATE_CONFIG = {
+  iban: '',
+  accountHolder: '',
+  bankName: ''
+};
+
+export function getOrderPaidAmount(order) {
+  const total = Math.max(0, Number(order?.totalPrice) || 0);
+  const paid = Math.max(0, Number(order?.paidAmount) || 0);
+  return Math.min(total, paid);
+}
+
+export function getOrderRemainingAmount(order) {
+  const total = Math.max(0, Number(order?.totalPrice) || 0);
+  return Math.max(0, total - getOrderPaidAmount(order));
+}
+
+export function subscribeAdminPrivateConfig(onChange) {
+  const ref = doc(db, 'config', 'adminPrivate');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (snap.exists()) {
+        const d = snap.data();
+        onChange({
+          iban: String(d.iban || ''),
+          accountHolder: String(d.accountHolder || ''),
+          bankName: String(d.bankName || '')
+        });
+      } else {
+        onChange({ ...DEFAULT_ADMIN_PRIVATE_CONFIG });
+      }
+    },
+    (err) => {
+      handleFirestoreError(err, 'get', 'config/adminPrivate');
+      onChange({ ...DEFAULT_ADMIN_PRIVATE_CONFIG });
+    }
+  );
+}
+
+export async function saveAdminPrivateConfig({ iban, accountHolder, bankName }) {
+  const ref = doc(db, 'config', 'adminPrivate');
+  const cleanIban = String(iban || '')
+    .toUpperCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 40);
+  const payload = {
+    iban: cleanIban,
+    accountHolder: String(accountHolder || '').trim().slice(0, 80),
+    bankName: String(bankName || '').trim().slice(0, 60),
+    updatedAt: serverTimestamp()
+  };
+  try {
+    await setDoc(ref, payload);
+    return {
+      iban: payload.iban,
+      accountHolder: payload.accountHolder,
+      bankName: payload.bankName
+    };
+  } catch (err) {
+    handleFirestoreError(err, 'write', 'config/adminPrivate');
+    throw err;
+  }
+}
+
+export async function updateOrderPaymentInFirestore(order, newPaidAmount) {
+  const total = Math.max(0, Number(order?.totalPrice) || 0);
+  const cleanPaid = Math.max(0, Math.min(total, Math.round(Number(newPaidAmount) || 0)));
+  try {
+    await updateDoc(doc(db, 'orders', order.code), {
+      paidAmount: cleanPaid,
+      updatedAt: serverTimestamp()
+    });
+    return { ...order, paidAmount: cleanPaid };
+  } catch (err) {
+    handleFirestoreError(err, 'update', `orders/${order.code}`);
+    throw err;
+  }
+}
+
+/**
+ * Distributes a lump-sum payment received from a customer across their
+ * oldest unpaid/partially-paid orders first (FIFO) in a single Firestore batch.
+ */
+export async function applyCustomerBulkPaymentInFirestore(customerOrders, amountToApply) {
+  let remainingToApply = Math.max(0, Math.round(Number(amountToApply) || 0));
+  if (remainingToApply <= 0) {
+    return { appliedAmount: 0, updatedCount: 0 };
+  }
+
+  const openOrders = [...customerOrders]
+    .filter((o) => getOrderRemainingAmount(o) > 0)
+    .sort((a, b) => timestampToMillis(a.createdAt) - timestampToMillis(b.createdAt));
+
+  if (!openOrders.length) {
+    return { appliedAmount: 0, updatedCount: 0 };
+  }
+
+  const batch = writeBatch(db);
+  let appliedTotal = 0;
+  let updatedCount = 0;
+
+  for (const ord of openOrders) {
+    if (remainingToApply <= 0) break;
+    const paid = getOrderPaidAmount(ord);
+    const due = getOrderRemainingAmount(ord);
+    const add = Math.min(due, remainingToApply);
+    if (add > 0) {
+      batch.update(doc(db, 'orders', ord.code), {
+        paidAmount: paid + add,
+        updatedAt: serverTimestamp()
+      });
+      remainingToApply -= add;
+      appliedTotal += add;
+      updatedCount += 1;
+    }
+  }
+
+  if (updatedCount > 0) {
+    try {
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, 'update', 'orders/bulk-payment');
+      throw err;
+    }
+  }
+
+  return { appliedAmount: appliedTotal, updatedCount };
 }

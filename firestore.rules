@@ -96,6 +96,15 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAdminPrivateConfig(data) {
+      return data.keys().hasAll(['iban', 'accountHolder', 'bankName', 'updatedAt'])
+        && data.keys().hasOnly(['iban', 'accountHolder', 'bankName', 'updatedAt'])
+        && data.iban is string && data.iban.size() <= 40
+        && data.accountHolder is string && data.accountHolder.size() <= 80
+        && data.bankName is string && data.bankName.size() <= 60
+        && data.updatedAt is timestamp;
+    }
+
     function matchesAuthoritativeShopPrice(unitPrice) {
       return (
         !exists(/databases/$(database)/documents/config/shop)
@@ -115,7 +124,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'code', 'ownerId', 'customerName', 'phone', 'siteName', 'blockFlat', 'note',
-          'productName', 'kilos', 'unitPricePerKg', 'totalPrice',
+          'productName', 'kilos', 'unitPricePerKg', 'totalPrice', 'paidAmount',
           'status', 'timeline', 'createdAt', 'updatedAt'
         ])
         && isValidOrderCode(data.code) && data.code == orderCode
@@ -129,6 +138,7 @@ service cloud.firestore {
         && data.kilos is int && data.kilos >= 1 && data.kilos <= 50
         && data.unitPricePerKg is number && data.unitPricePerKg >= 50 && data.unitPricePerKg <= 10000
         && data.totalPrice is number && data.totalPrice == data.kilos * data.unitPricePerKg
+        && (!('paidAmount' in data) || (data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= data.totalPrice))
         && isValidStage(data.status)
         && isValidTimeline(data.timeline)
         && data.createdAt is timestamp
@@ -155,12 +165,21 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /config/adminPrivate {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidAdminPrivateConfig(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     match /orders/{orderCode} {
       allow get, list: if isAdmin()
         || (isAuthenticated() && resource.data.ownerId == request.auth.uid);
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
         && isValidOrder(orderCode, request.resource.data)
+        && (!('paidAmount' in request.resource.data) || request.resource.data.paidAmount == 0)
         && request.resource.data.status == 'alindi'
         && request.resource.data.timeline.keys().hasOnly(['alindi'])
         && request.resource.data.createdAt == request.time

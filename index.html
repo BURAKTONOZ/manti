@@ -130,19 +130,34 @@
           <div id="order-step-1" class="order-step-pane is-active">
             <div class="showcase-grid">
 
-              <!-- Mantı Vitrin Kartı -->
+              <!-- Mantı Vitrin Kartı (4'lü İştah Açıcı Otomatik Slayt) -->
               <div class="manti-hero-card">
-                <div class="manti-hero-media">
-                  <img src="assets/hero-manti.jpg" alt="El açması taze pişmemiş ev mantısı" class="manti-hero-photo" />
+                <div class="manti-hero-media" id="hero-slider-media" role="region" aria-label="Mantı vitrini fotoğraf galerisi">
+                  <div class="manti-hero-slides" id="hero-slides-track">
+                    <img src="assets/manti-table.jpg" alt="Yoğurtlu ve tereyağlı pul biberli ev mantısı sofrası" class="hero-slide is-active" data-slide-idx="0" />
+                    <img src="assets/manti-dough.jpg" alt="Unlu tezgahta oklavayla el açması mantı hazırlığı" class="hero-slide" data-slide-idx="1" loading="lazy" />
+                    <img src="assets/hero-manti.jpg" alt="Tane tane el bükümü taze çiğ ev mantısı" class="hero-slide" data-slide-idx="2" loading="lazy" />
+                    <img src="assets/manti-packs.jpg" alt="Kiloluk hijyenik paketlerde taze pişmemiş mantı" class="hero-slide" data-slide-idx="3" loading="lazy" />
+                  </div>
                   <div class="manti-hero-badges">
                     <span class="hero-pill-fresh">✦ Günlük Taze • Pişmemiş</span>
                     <span id="raw-unit-price-badge" class="hero-pill-price">950 ₺ / kg</span>
                   </div>
                   <div class="manti-hero-scrim">
-                    <h2 class="manti-hero-heading">El Açması Ev Mantısı</h2>
-                    <p id="hero-price-caption" class="manti-hero-desc">
-                      %100 dana kıymalı, incecik elde açılmış taze çiğ mantı • 950 ₺ / kg
-                    </p>
+                    <div class="hero-scrim-row">
+                      <div>
+                        <h2 id="hero-slide-heading" class="manti-hero-heading">Piştiğinde Sofranızda Böyle!</h2>
+                        <p id="hero-price-caption" class="manti-hero-desc">
+                          Günlük taze pişmemiş teslim • Evde 10 dakikada sıcacık sofra
+                        </p>
+                      </div>
+                      <div id="hero-slider-dots" class="hero-slider-dots" role="tablist" aria-label="Galeri slaytları">
+                        <button type="button" class="hero-dot is-active" data-hero-dot="0" aria-label="Sofrada mantı"></button>
+                        <button type="button" class="hero-dot" data-hero-dot="1" aria-label="Hamur açma"></button>
+                        <button type="button" class="hero-dot" data-hero-dot="2" aria-label="Çiğ el mantısı"></button>
+                        <button type="button" class="hero-dot" data-hero-dot="3" aria-label="Kiloluk paketler"></button>
+                      </div>
+                    </div>
                   </div>
                 </div>
                 <div class="promise-strip">
@@ -299,9 +314,10 @@
           <div class="customer-access-card">
             <div class="card-title-row" style="margin-bottom:12px;">
               <h2 class="section-title">Siparişlerim &amp; Canlı Takip</h2>
-              <span class="step-tag">Canlı Firebase</span>
+              <span class="step-tag">Anlık Takip</span>
             </div>
             <div id="customer-access-slot"></div>
+            <div id="customer-balance-slot"></div>
             <div id="recent-orders-strip" class="recent-orders-strip"></div>
           </div>
 
@@ -329,7 +345,7 @@
             <div>
               <h2 class="section-title">Hatçe Bacı Canlı Yönetim Paneli</h2>
               <p style="margin:3px 0 0; font-size:0.84rem; color:var(--ink-secondary);">
-                Firebase Firestore’a canlı bağlı — yaptığınız her değişiklik müşterilere anında yansır.
+                Anlık senkronize — sipariş, ödeme ve ayar değişiklikleri anında güncellenir.
               </p>
             </div>
             <div class="admin-actions">
@@ -341,18 +357,20 @@
 
           <div id="admin-auth-warning" class="closed-banner hidden" role="alert"></div>
 
-          <div class="stats-grid">
+          <div class="stats-grid stats-grid-6">
             <div class="stat-card"><div class="stat-label">Aktif Sipariş</div><div id="stat-active-orders" class="stat-value accent">0</div></div>
             <div class="stat-card"><div class="stat-label">Üretilecek Mantı</div><div id="stat-pending-kg" class="stat-value">0 kg</div></div>
             <div class="stat-card"><div class="stat-label">Teslim Edilen</div><div id="stat-delivered" class="stat-value sage">0</div></div>
             <div class="stat-card"><div class="stat-label">Toplam Ciro</div><div id="stat-revenue" class="stat-value">0 ₺</div></div>
+            <div class="stat-card"><div class="stat-label">Tahsil Edilen</div><div id="stat-collected" class="stat-value sage">0 ₺</div></div>
+            <div class="stat-card"><div class="stat-label">Bekleyen Alacak</div><div id="stat-pending-balance" class="stat-value accent">0 ₺</div></div>
           </div>
 
           <!-- Admin Sub-Tabs -->
           <div class="filter-pills" style="margin-bottom:14px;">
             <button type="button" class="filter-pill is-active" data-admin-subtab="orders">Canlı Siparişler</button>
-            <button type="button" class="filter-pill" data-admin-subtab="settings">Hızlı Site Menüsü &amp; Fiyat</button>
-            <button type="button" class="filter-pill" data-admin-subtab="customers">Kayıtlı Müşteriler</button>
+            <button type="button" class="filter-pill" data-admin-subtab="customers">Müşteriler &amp; Cari Borç</button>
+            <button type="button" class="filter-pill" data-admin-subtab="settings">Fiyat, Site &amp; Gizli IBAN</button>
           </div>
 
           <!-- Sub-Tab 1: Orders -->
@@ -364,7 +382,7 @@
             <div id="admin-orders-list" class="admin-orders-list"></div>
           </div>
 
-          <!-- Sub-Tab 2: Quick Sites & Price Control -->
+          <!-- Sub-Tab 2: Quick Sites, Price & Private IBAN Control -->
           <div id="admin-pane-settings" class="hidden">
             <div class="admin-settings-box">
               <div>
@@ -390,14 +408,49 @@
                 </div>
               </div>
             </div>
+
+            <!-- Gizli IBAN & Ödeme Mesajı Ayarları (Sadece Yönetici Erişebilir) -->
+            <div class="admin-iban-card">
+              <div class="card-title-row" style="margin-bottom:8px;">
+                <h3 style="margin:0; font-size:1.02rem;">🔒 Gizli IBAN &amp; Ödeme Mesajı Ayarları</h3>
+                <span class="step-tag">Sadece Yönetici</span>
+              </div>
+              <p style="margin:0 0 12px; font-size:0.82rem; color:var(--ink-secondary);">
+                IBAN bilginiz sitede herkese görünmez; yalnızca siz bir siparişten veya müşteri kartından <strong>SMS</strong> ya da <strong>WhatsApp</strong> butonuna bastığınızda o müşterinin mesajına otomatik eklenir.
+              </p>
+
+              <div class="field-grid two-col" style="margin-bottom:10px;">
+                <div class="field-group">
+                  <label for="admin-iban-input" class="field-label">IBAN Numaranız</label>
+                  <input type="text" id="admin-iban-input" class="text-input" placeholder="TR00 0000 0000 0000 0000 0000 00" maxlength="40" />
+                </div>
+                <div class="field-group">
+                  <label for="admin-holder-input" class="field-label">Hesap Sahibi Ad Soyad</label>
+                  <input type="text" id="admin-holder-input" class="text-input" placeholder="Örn. Burak Tonoz" maxlength="80" />
+                </div>
+              </div>
+
+              <div class="access-row" style="margin-bottom:12px;">
+                <input type="text" id="admin-bank-input" class="text-input" placeholder="Banka Adı (isteğe bağlı, örn. Garanti BBVA)" maxlength="60" />
+                <button type="button" id="admin-save-iban-btn" class="btn-advance">IBAN Bilgilerini Kaydet</button>
+              </div>
+
+              <div class="iban-preview-box">
+                <div class="iban-preview-label">Hazır SMS / WhatsApp Önizlemesi</div>
+                <pre id="admin-iban-preview" class="iban-preview-text"></pre>
+              </div>
+            </div>
           </div>
 
-          <!-- Sub-Tab 3: Customers -->
+          <!-- Sub-Tab 3: Customers & Cumulative Balance (Cari) -->
           <div id="admin-pane-customers" class="hidden">
             <div class="surface-card">
-              <h3 style="margin:0 0 6px; font-size:1rem;">Telefon Numarasıyla Kayıtlı Müşteriler</h3>
-              <p style="margin:0 0 12px; font-size:0.82rem; color:var(--ink-secondary);">
-                İlk siparişten sonra müşteriler telefon numaralarıyla otomatik kaydedilir.
+              <div class="card-title-row" style="margin-bottom:6px;">
+                <h3 style="margin:0; font-size:1.05rem;">Müşteri Hesapları &amp; Toplam Borç Takibi</h3>
+                <span class="step-tag">Cari Özet</span>
+              </div>
+              <p style="margin:0 0 14px; font-size:0.82rem; color:var(--ink-secondary);">
+                Parça parça verilen tüm siparişler müşteri bazında toplanır. Toplu ödeme girdiğinizde en eski açık siparişten başlayarak otomatik düşer.
               </p>
               <div id="admin-customers-list"></div>
             </div>

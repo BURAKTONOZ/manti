@@ -1739,4 +1739,310 @@ button { cursor: pointer; }
   }
 }
 
+/* ============================================================
+   4-Photo Auto-Cycling Mantı Showcase Slider
+   ============================================================ */
+
+.manti-hero-slides {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.hero-slide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(1.04);
+  transition: opacity 0.65s ease, transform 3.8s ease;
+  pointer-events: none;
+}
+
+.hero-slide.is-active {
+  opacity: 1;
+  transform: scale(1);
+  z-index: 1;
+}
+
+.manti-hero-badges,
+.manti-hero-scrim {
+  z-index: 2;
+}
+
+.hero-scrim-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hero-slider-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding-bottom: 3px;
+}
+
+.hero-dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 253, 249, 0.45);
+  transition: all 0.25s ease;
+}
+
+.hero-dot.is-active {
+  width: 22px;
+  background: #FFFDF9;
+}
+
+/* ============================================================
+   Payment Badges, Customer Balance & Admin Cari / IBAN Controls
+   ============================================================ */
+
+.customer-balance-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.customer-balance-banner.is-clear {
+  background: var(--brand-sage-soft);
+  border: 1px solid rgba(53, 122, 87, 0.3);
+  color: var(--brand-sage);
+}
+
+.customer-balance-banner.is-due {
+  background: var(--brand-gold-soft);
+  border: 1px solid rgba(214, 138, 39, 0.38);
+  color: #7C4B09;
+}
+
+.pay-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.pay-paid {
+  background: var(--brand-sage-soft);
+  color: var(--brand-sage);
+}
+
+.pay-partial {
+  background: var(--brand-gold-soft);
+  color: #8A5309;
+}
+
+.pay-unpaid {
+  background: var(--brand-primary-soft);
+  color: var(--brand-primary);
+}
+
+@media (min-width: 720px) {
+  .stats-grid.stats-grid-6 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (min-width: 920px) {
+  .stats-grid.stats-grid-6 {
+    grid-template-columns: repeat(6, 1fr);
+  }
+}
+
+.admin-pay-box {
+  background: var(--bg-page);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  margin: 10px 0 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.admin-pay-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.81rem;
+  font-weight: 700;
+}
+
+.admin-pay-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.pay-inline-input {
+  width: 112px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border-radius: var(--radius-sm);
+  padding: 6px 9px;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.btn-pay-full {
+  border: none;
+  background: var(--brand-sage);
+  color: #FFFDF9;
+  font-size: 0.77rem;
+  font-weight: 700;
+  padding: 7px 11px;
+  border-radius: var(--radius-sm);
+}
+
+.btn-pay-full:hover { filter: brightness(0.93); }
+
+.btn-wa {
+  border: none;
+  background: #25A25A;
+  color: #FFFDF9;
+  font-size: 0.77rem;
+  font-weight: 700;
+  padding: 7px 11px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.btn-wa:hover { filter: brightness(0.92); }
+
+.btn-sms {
+  border: none;
+  background: #2F6F9E;
+  color: #FFFDF9;
+  font-size: 0.77rem;
+  font-weight: 700;
+  padding: 7px 11px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.btn-sms:hover { filter: brightness(0.92); }
+
+.admin-iban-card {
+  background: var(--bg-surface);
+  border: 1.5px solid rgba(53, 122, 87, 0.34);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+.iban-preview-box {
+  background: var(--bg-page);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+
+.iban-preview-label {
+  font-size: 0.73rem;
+  font-weight: 800;
+  color: var(--ink-muted);
+  margin-bottom: 5px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.iban-preview-text {
+  margin: 0;
+  font-family: inherit;
+  font-size: 0.8rem;
+  line-height: 1.48;
+  color: var(--ink-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.customer-cari-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.customer-cari-card {
+  background: var(--bg-page);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cari-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cari-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.cari-metric-box {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  text-align: center;
+}
+
+.cari-metric-label {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.cari-metric-val {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.cari-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
 .hidden { display: none !important; }
