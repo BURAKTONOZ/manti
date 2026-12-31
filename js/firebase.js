@@ -58,40 +58,40 @@ export const ORDER_STAGES = [
     key: 'alindi',
     label: 'Sipariş Alındı',
     shortLabel: 'Alındı',
-    progress: 10,
-    etaText: 'Tahmini 40-50 dk',
-    headline: 'Siparişiniz Hatçe Bacı’nın defterine yazıldı!',
-    speech: 'Hoş geldin kuzum! Siparişini hemen sıraya aldım, teyzeler tezgahı unlamaya başlıyor.',
-    nextActionLabel: 'Teyzelere Aktar (Mantı Yapılıyor)'
+    progress: 12,
+    etaText: 'En erken ertesi gün teslim',
+    headline: 'Siparişiniz Hatçe Bacı’nın defterine yazıldı',
+    speech: 'Siparişini hemen sıraya aldım kuzum. Akşam taze taze hazırlayıp en erken ertesi gün ulaştıracağız.',
+    nextActionLabel: 'Hazırlanıyor Yap'
   },
   {
     key: 'hazirlaniyor',
     label: 'Mantı Yapılıyor',
-    shortLabel: 'Mantı Yapılıyor',
-    progress: 36,
-    etaText: 'Tahmini 25-35 dk',
-    headline: 'Teyzelerimiz mantınızı taze taze açıp büküyor!',
-    speech: 'Oklavayla incecik açıp tek tek elimizle büküyoruz. Pişmemiş, tane tane mis gibi ev mantısı oluyor!',
-    nextActionLabel: 'Paketleme Bandına Al'
+    shortLabel: 'Yapılıyor',
+    progress: 38,
+    etaText: 'Akşam taze hazırlanıyor',
+    headline: 'Teyzelerimiz mantınızı el emeğiyle açıp büküyor',
+    speech: 'Oklavayla incecik açıp %100 dana kıymayla tek tek elimizle büküyoruz. Pişmemiş, tane tane ev mantısı oluyor.',
+    nextActionLabel: 'Paketlendi Yap'
   },
   {
     key: 'paketlendi',
-    label: 'Paketleniyor / Hazır',
+    label: 'Paketlendi / Hazır',
     shortLabel: 'Paketlendi',
-    progress: 63,
-    etaText: 'Tahmini 15-20 dk',
-    headline: 'Paketleme ekibimiz kiloluk paketleri mühürlüyor!',
-    speech: 'Mantılarını tam gramajında tartıp hijyenik paketlere yerleştirdik. Sevkiyat aracına yüklenmek üzere!',
-    nextActionLabel: 'Sevkiyata Çıkar (Yolda)'
+    progress: 66,
+    etaText: 'Soğuk muhafazada, dağıtıma hazır',
+    headline: 'Mantınız tartılıp paketlendi, dağıtıma hazır',
+    speech: 'Tam gramajında hijyenik paketlere yerleştirdik, soğuk muhafazada dağıtım saatini bekliyor.',
+    nextActionLabel: 'Yola Çıkar'
   },
   {
     key: 'yolda',
     label: 'Sevkiyat / Yolda',
-    shortLabel: 'Sevkiyat / Yolda',
-    progress: 86,
-    etaText: 'Tahmini 5-10 dk',
-    headline: 'Sevkiyat aracımız adresinize doğru yola çıktı!',
-    speech: 'Dağıtım aracımız teslimat noktanıza yaklaşıyor. Taze pişmemiş mantınız birazdan elinizde olacak!',
+    shortLabel: 'Yolda',
+    progress: 88,
+    etaText: 'Teslimat yolunda',
+    headline: 'Sevkiyat aracımız teslimat noktanıza doğru yola çıktı',
+    speech: 'Dağıtım aracımız yola çıktı. Taze pişmemiş mantınız birazdan elinizde olacak.',
     nextActionLabel: 'Teslim Edildi Yap'
   },
   {
@@ -100,8 +100,8 @@ export const ORDER_STAGES = [
     shortLabel: 'Teslim',
     progress: 100,
     etaText: 'Teslim Edildi',
-    headline: 'Mantınız teslim edildi, şimdiden afiyet olsun!',
-    speech: 'Ellerimize sağlık, sofranız bereketli olsun! Pişirme ipuçlarımıza göz atmayı unutma kuzum.',
+    headline: 'Mantınız teslim edildi, afiyet olsun',
+    speech: 'Sofranız bereketli olsun. Pişirme ipuçlarımıza göz atmayı unutmayın.',
     nextActionLabel: null
   }
 ];

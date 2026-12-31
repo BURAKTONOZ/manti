@@ -143,6 +143,9 @@ const state = {
   analyticsVisits: [],
   adminFilter: 'all',
   adminSearch: '',
+  adminCariFilter: 'debt',
+  adminCariSearch: '',
+  pendingDeleteCode: '',
   adminSubTab: 'orders',
   adminError: ''
 };
@@ -1812,10 +1815,14 @@ function renderAdminView() {
   const collected = orders.reduce((a, o) => a + getOrderPaidAmount(o), 0);
   const pendingBalance = orders.reduce((a, o) => a + getOrderRemainingAmount(o), 0);
 
-  document.getElementById('stat-active-orders').textContent = activeOrds.length;
-  document.getElementById('stat-pending-kg').textContent = fmtKg(pendingKg);
-  document.getElementById('stat-delivered').textContent = delOrds.length;
-  document.getElementById('stat-revenue').textContent = fmtTry(revenue);
+  const actEl = document.getElementById('stat-active-orders');
+  if (actEl) actEl.textContent = `${activeOrds.length} sipariş`;
+  const kgEl = document.getElementById('stat-pending-kg');
+  if (kgEl) kgEl.textContent = `${fmtKg(pendingKg)} hazırlanacak`;
+  const delEl = document.getElementById('stat-delivered');
+  if (delEl) delEl.textContent = `${delOrds.length} teslim`;
+  const revEl = document.getElementById('stat-revenue');
+  if (revEl) revEl.textContent = fmtTry(revenue);
   const colEl = document.getElementById('stat-collected');
   if (colEl) colEl.textContent = fmtTry(collected);
   const pendBalEl = document.getElementById('stat-pending-balance');
@@ -1823,16 +1830,47 @@ function renderAdminView() {
 
   const toggleBtn = document.getElementById('admin-shop-toggle');
   if (toggleBtn) {
-    toggleBtn.textContent = state.shopConfig.shopOpen ? 'Atölye: Açık (Kapat)' : 'Atölye: Kapalı (Aç)';
+    toggleBtn.textContent = state.shopConfig.shopOpen ? 'Atölye: Açık' : 'Atölye: Kapalı';
+    toggleBtn.classList.toggle('is-closed-toggle', !state.shopConfig.shopOpen);
   }
 
-  document.querySelectorAll('[data-admin-subtab]').forEach((b) => {
+  document.querySelectorAll('.admin-seg-btn[data-admin-subtab]').forEach((b) => {
     b.classList.toggle('is-active', b.dataset.adminSubtab === state.adminSubTab);
   });
   document.getElementById('admin-pane-orders')?.classList.toggle('hidden', state.adminSubTab !== 'orders');
   document.getElementById('admin-pane-analytics')?.classList.toggle('hidden', state.adminSubTab !== 'analytics');
   document.getElementById('admin-pane-settings')?.classList.toggle('hidden', state.adminSubTab !== 'settings');
   document.getElementById('admin-pane-customers')?.classList.toggle('hidden', state.adminSubTab !== 'customers');
+
+  // Live tab count badges
+  const ordTabBadge = document.getElementById('admin-orders-tab-badge');
+  if (ordTabBadge) {
+    ordTabBadge.textContent = activeOrds.length;
+    ordTabBadge.classList.toggle('hidden', activeOrds.length === 0);
+  }
+
+  const cariListAll = buildAdminCustomerCariList(orders, state.adminCustomers);
+  const debtorCount = cariListAll.filter((c) => c.totalRemaining > 0).length;
+  const unpaidTabBadge = document.getElementById('admin-unpaid-tab-badge');
+  if (unpaidTabBadge) {
+    unpaidTabBadge.textContent = debtorCount;
+    unpaidTabBadge.classList.toggle('hidden', debtorCount === 0);
+  }
+  const unpaidMeta = document.getElementById('stat-unpaid-meta');
+  if (unpaidMeta) {
+    unpaidMeta.textContent = debtorCount > 0 ? `${debtorCount} kişide bakiye →` : 'Tüm ödemeler tam';
+  }
+
+  // Live accordion summary badges in Settings
+  const accPrice = document.getElementById('acc-price-badge');
+  if (accPrice) accPrice.textContent = `${fmtTry(state.shopConfig.pricePerKg)} / kg`;
+  const accSites = document.getElementById('acc-sites-badge');
+  if (accSites) accSites.textContent = `${state.shopConfig.quickSites.length} nokta`;
+  const accIban = document.getElementById('acc-iban-badge');
+  if (accIban) {
+    const hasIban = String(state.adminPrivateConfig?.iban || '').trim().length >= 10;
+    accIban.textContent = hasIban ? 'Kayıtlı' : 'Girilmedi';
+  }
 
   renderAdminAnalyticsPane();
 
@@ -1871,7 +1909,7 @@ function renderAdminView() {
         return `
           <div class="admin-ing-row">
             <label class="admin-ing-label" for="admin-ing-${esc(item.key)}">
-              ${item.emoji} ${esc(item.name)}
+              ${esc(item.name)}
               <small>${esc(item.unit)}</small>
             </label>
             <input type="number" id="admin-ing-${esc(item.key)}" data-admin-ing-key="${esc(item.key)}" class="pay-inline-input" min="1" max="20000" step="0.05" value="${val.toFixed(2)}" />
@@ -1881,46 +1919,91 @@ function renderAdminView() {
     }
   }
 
-  // Customers & Cumulative Cari Balance Tab
+  // Production Batch Summary (active kilos by delivery point)
+  const batchEl = document.getElementById('admin-batch-summary');
+  if (batchEl) {
+    if (!activeOrds.length) {
+      batchEl.classList.add('hidden');
+      batchEl.innerHTML = '';
+    } else {
+      const byPoint = new Map();
+      activeOrds.forEach((o) => {
+        const pt = String(o.siteName || 'Diğer').trim();
+        byPoint.set(pt, (byPoint.get(pt) || 0) + Number(o.kilos || 0));
+      });
+      const breakdown = [...byPoint.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map(([pt, kg]) => `<span class="batch-chip">${esc(pt)}: <strong>${fmtKg(kg)}</strong></span>`)
+        .join('');
+      batchEl.classList.remove('hidden');
+      batchEl.innerHTML = `
+        <div class="batch-summary-head">
+          <strong>Üretim Özeti:</strong> ${fmtKg(pendingKg)} mantı (${activeOrds.length} aktif sipariş)
+        </div>
+        <div class="batch-summary-chips">${breakdown}</div>
+      `;
+    }
+  }
+
+  // Tab 2: Ödemeler & Müşteri Cari Borçları
+  document.querySelectorAll('[data-cari-filter]').forEach((b) => {
+    b.classList.toggle('is-active', b.dataset.cariFilter === state.adminCariFilter);
+  });
+
   const custList = document.getElementById('admin-customers-list');
   if (custList) {
-    const cariList = buildAdminCustomerCariList(orders, state.adminCustomers);
-    if (!cariList.length) {
-      custList.innerHTML = `<div class="empty-state"><p style="margin:0;">Henüz kayıtlı müşteri yok.</p></div>`;
+    const cq = state.adminCariSearch.trim().toLowerCase();
+    const visibleCari = cariListAll.filter((c) => {
+      const okDebt = state.adminCariFilter === 'debt' ? c.totalRemaining > 0 : true;
+      const okSearch = !cq ||
+        String(c.name || '').toLowerCase().includes(cq) ||
+        String(c.phone || '').includes(cq) ||
+        String(c.siteName || '').toLowerCase().includes(cq);
+      return okDebt && okSearch;
+    });
+
+    if (!visibleCari.length) {
+      const emptyMsg = state.adminCariFilter === 'debt' && cariListAll.length > 0
+        ? 'Açık bakiyesi olan müşteri bulunmuyor. Tüm ödemeler tamamlanmış.'
+        : 'Bu filtrede müşteri kaydı bulunamadı.';
+      custList.innerHTML = `<div class="empty-state"><p style="margin:0;">${emptyMsg}</p></div>`;
     } else {
       custList.innerHTML = `
         <div class="customer-cari-list">
-          ${cariList
+          ${visibleCari
             .map((c) => {
               const hasDebt = c.totalRemaining > 0;
               const badgeHtml = hasDebt
-                ? `<span class="pay-badge pay-unpaid">Kalan Borç: ${fmtTry(c.totalRemaining)}</span>`
-                : `<span class="pay-badge pay-paid">✓ Borç Yok</span>`;
+                ? `<span class="pay-badge pay-unpaid">Kalan: ${fmtTry(c.totalRemaining)}</span>`
+                : `<span class="pay-badge pay-paid">✓ Ödendi</span>`;
+              const telHref = normalizePhone(c.phone);
               return `
                 <article class="customer-cari-card">
                   <div class="cari-head">
                     <div>
-                      <div style="font-weight:800; font-size:0.96rem; display:flex; flex-wrap:wrap; align-items:center; gap:7px;">
+                      <div style="font-weight:700; font-size:0.95rem; display:flex; flex-wrap:wrap; align-items:center; gap:7px;">
                         <span>${esc(c.name)}</span>
                         ${badgeHtml}
                       </div>
-                      <div style="font-size:0.81rem; color:var(--ink-secondary); margin-top:3px;">
-                        <strong>${esc(formatPhoneDisplay(c.phone))}</strong> • ${getDeliveryPointIcon(c.siteName)} ${esc(c.siteName)}${c.blockFlat ? ` (${esc(c.blockFlat)})` : ''} • ${c.orderCount} sipariş (${fmtKg(c.totalKg)})
+                      <div class="admin-meta-inline">
+                        ${telHref ? `<a href="tel:${esc(telHref)}" class="admin-tel-link">${esc(formatPhoneDisplay(c.phone))}</a>` : ''}
+                        <span>· ${esc(c.siteName)}${c.blockFlat ? ` (${esc(c.blockFlat)})` : ''}</span>
+                        <span>· ${c.orderCount} sipariş (${fmtKg(c.totalKg)})</span>
                       </div>
                     </div>
                   </div>
 
                   <div class="cari-metrics">
                     <div class="cari-metric-box">
-                      <span class="cari-metric-label">Toplam Sipariş</span>
+                      <span class="cari-metric-label">Toplam</span>
                       <span class="cari-metric-val">${fmtTry(c.totalPrice)}</span>
                     </div>
                     <div class="cari-metric-box">
-                      <span class="cari-metric-label">Toplam Ödenen</span>
+                      <span class="cari-metric-label">Ödenen</span>
                       <span class="cari-metric-val" style="color:var(--brand-sage);">${fmtTry(c.totalPaid)}</span>
                     </div>
                     <div class="cari-metric-box">
-                      <span class="cari-metric-label">Kalan Bakiye</span>
+                      <span class="cari-metric-label">Kalan</span>
                       <span class="cari-metric-val" style="color:${hasDebt ? 'var(--brand-primary)' : 'var(--brand-sage)'};">${fmtTry(c.totalRemaining)}</span>
                     </div>
                   </div>
@@ -1928,12 +2011,14 @@ function renderAdminView() {
                   ${
                     hasDebt
                       ? `
-                        <div class="cari-actions">
-                          <input type="number" class="pay-inline-input" min="1" max="${c.totalRemaining}" step="50" placeholder="Ödenen ₺" data-cari-input="${esc(c.uid)}" />
-                          <button type="button" class="btn-secondary" data-cari-pay="${esc(c.uid)}" style="padding:7px 11px; font-size:0.77rem;">Tahsilat İşle</button>
-                          <button type="button" class="btn-pay-full" data-cari-pay-full="${esc(c.uid)}">✓ Tüm Borcu Kapat</button>
-                          <button type="button" class="btn-sms" data-send-sms-cari="${esc(c.uid)}">💬 SMS IBAN</button>
+                        <div class="cari-actions-primary">
+                          <button type="button" class="btn-pay-full" data-cari-pay-full="${esc(c.uid)}">✓ Tümünü Ödendi İşaretle</button>
+                          <button type="button" class="btn-sms" data-send-sms-cari="${esc(c.uid)}">SMS IBAN</button>
                           <button type="button" class="btn-wa" data-send-wa-cari="${esc(c.uid)}">WhatsApp IBAN</button>
+                        </div>
+                        <div class="cari-partial-row">
+                          <input type="number" class="pay-inline-input" min="1" max="${c.totalRemaining}" step="50" placeholder="Kısmi ödeme (₺)" data-cari-input="${esc(c.uid)}" />
+                          <button type="button" class="btn-secondary" data-cari-pay="${esc(c.uid)}" style="padding:7px 12px; font-size:0.77rem;">Kısmi İşle</button>
                         </div>
                       `
                       : ''
@@ -1947,12 +2032,14 @@ function renderAdminView() {
     }
   }
 
+  // Tab 1: Orders Filters & Streamlined Cards
   const unpaidCount = orders.filter((o) => getOrderRemainingAmount(o) > 0).length;
-  const counts = { all: orders.length, unpaid: unpaidCount };
+  const counts = { active: activeOrds.length, all: orders.length, unpaid: unpaidCount };
   ORDER_STAGES.forEach((s) => { counts[s.key] = orders.filter((o) => o.status === s.key).length; });
   const filters = [
     { key: 'all', label: `Tümü (${counts.all})` },
-    { key: 'unpaid', label: `Ödeme Bekleyen (${counts.unpaid})` },
+    { key: 'active', label: `Aktif (${counts.active})` },
+    { key: 'unpaid', label: `Ödenmemiş (${counts.unpaid})` },
     ...ORDER_STAGES.map((s) => ({ key: s.key, label: `${s.shortLabel} (${counts[s.key]})` }))
   ];
   document.getElementById('admin-filter-pills').innerHTML = filters
@@ -1964,9 +2051,11 @@ function renderAdminView() {
     const okSt =
       state.adminFilter === 'all'
         ? true
-        : state.adminFilter === 'unpaid'
-          ? getOrderRemainingAmount(o) > 0
-          : o.status === state.adminFilter;
+        : state.adminFilter === 'active'
+          ? o.status !== 'teslim'
+          : state.adminFilter === 'unpaid'
+            ? getOrderRemainingAmount(o) > 0
+            : o.status === state.adminFilter;
     const okQ =
       !q ||
       String(o.customerName || '').toLowerCase().includes(q) ||
@@ -1978,7 +2067,7 @@ function renderAdminView() {
 
   const listEl = document.getElementById('admin-orders-list');
   if (!filtered.length) {
-    listEl.innerHTML = `<div class="empty-state"><p style="margin:0;">Henüz bu filtrede sipariş bulunmuyor.</p></div>`;
+    listEl.innerHTML = `<div class="empty-state"><p style="margin:0;">Bu filtrede sipariş bulunmuyor.</p></div>`;
     return;
   }
 
@@ -1990,23 +2079,27 @@ function renderAdminView() {
       const paid = getOrderPaidAmount(o);
       const rem = getOrderRemainingAmount(o);
       const isFullyPaid = rem <= 0;
+      const telHref = normalizePhone(o.phone);
+      const isConfirmDel = state.pendingDeleteCode === o.code;
+
       return `
         <article class="admin-order-card">
           <div class="order-card-head">
-            <div>
+            <div style="min-width:0;">
               <h3 class="order-customer-name">
                 <span>${esc(o.customerName)}</span>
-                <span class="status-badge status-${esc(st.key)}">${esc(st.label)}</span>
+                <span class="status-badge status-${esc(st.key)}">${esc(st.shortLabel)}</span>
                 ${renderOrderPaymentBadge(o)}
               </h3>
-              <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:4px;">
-                <span class="site-badge">${getDeliveryPointIcon(o.siteName)} ${esc(o.siteName)}${o.blockFlat ? ` • ${esc(o.blockFlat)}` : ''}</span>
-                <span style="font-size:0.78rem; color:var(--ink-muted); font-weight:700;">#${esc(o.code)} • ${esc(o.timeline?.alindi || formatTimestampHourMin(o.createdAt))}</span>
+              <div class="admin-order-addr">
+                <span class="site-badge">${getDeliveryPointIcon(o.siteName)}<span>${esc(o.siteName)}${o.blockFlat ? ` · ${esc(o.blockFlat)}` : ''}</span></span>
               </div>
-              <p class="order-meta-line">
-                <strong>Tel: ${esc(formatPhoneDisplay(o.phone))}</strong> • ${esc(o.productName)} (${fmtTry(o.unitPricePerKg)}/kg)
-              </p>
-              ${o.note ? `<p class="order-meta-line" style="color:var(--brand-primary);">Not: “${esc(o.note)}”</p>` : ''}
+              <div class="admin-meta-inline">
+                ${telHref ? `<a href="tel:${esc(telHref)}" class="admin-tel-link">${esc(formatPhoneDisplay(o.phone))}</a>` : ''}
+                <span>· #${esc(o.code)}</span>
+                <span>· ${esc(o.timeline?.alindi || formatTimestampHourMin(o.createdAt))}</span>
+              </div>
+              ${o.note ? `<p class="order-note-callout">Not: ${esc(o.note)}</p>` : ''}
             </div>
             <div class="order-price-col">
               <span class="order-qty-pill">${fmtKg(o.kilos)}</span>
@@ -2014,43 +2107,59 @@ function renderAdminView() {
             </div>
           </div>
 
-          <!-- Ödeme Takibi & Tek Tık IBAN Gönderimi -->
-          <div class="admin-pay-box">
-            <div class="admin-pay-summary">
-              <span>Ödenen: <strong style="color:var(--brand-sage);">${fmtTry(paid)}</strong></span>
-              <span>Kalan: <strong style="color:${isFullyPaid ? 'var(--brand-sage)' : 'var(--brand-primary)'};">${fmtTry(rem)}</strong></span>
-            </div>
-            <div class="admin-pay-controls">
-              ${
-                !isFullyPaid
-                  ? `<button type="button" class="btn-pay-full" data-pay-full="${esc(o.code)}">✓ Tamamı Ödendi</button>`
-                  : `<button type="button" class="btn-secondary" data-pay-reset="${esc(o.code)}" style="padding:6px 10px; font-size:0.75rem;">Ödemeyi Sıfırla</button>`
-              }
-              <input type="number" class="pay-inline-input" min="0" max="${Number(o.totalPrice) || 0}" step="50" value="${paid}" aria-label="Ödenen tutar" data-pay-input="${esc(o.code)}" />
-              <button type="button" class="btn-secondary" data-pay-save="${esc(o.code)}" style="padding:6px 10px; font-size:0.76rem;">Tutarı Kaydet</button>
-              <button type="button" class="btn-sms" data-send-sms-order="${esc(o.code)}">💬 SMS IBAN</button>
-              <button type="button" class="btn-wa" data-send-wa-order="${esc(o.code)}">WhatsApp IBAN</button>
-            </div>
+          <!-- 1-Dokunuş Ana Aksiyonlar -->
+          <div class="admin-primary-actions">
+            ${
+              nextSt
+                ? `<button type="button" class="btn-advance" data-admin-stage="${nextSt.key}" data-order-code="${esc(o.code)}">${esc(st.nextActionLabel)} →</button>`
+                : `<span class="admin-done-pill">✓ Teslim Edildi</span>`
+            }
+            ${
+              !isFullyPaid
+                ? `<button type="button" class="btn-pay-full" data-pay-full="${esc(o.code)}">✓ Ödendi</button>`
+                : ''
+            }
           </div>
 
-          <div class="stage-control-row">
-            ${ORDER_STAGES.map((x, idx) => `
-              <button type="button" class="stage-mini-btn ${idx === sIdx ? 'is-active' : idx < sIdx ? 'is-passed' : ''}" data-admin-stage="${x.key}" data-order-code="${esc(o.code)}">
-                ${esc(x.shortLabel)}
-              </button>
-            `).join('')}
-          </div>
+          <!-- Katlanabilir Pratik Çekmeceler -->
+          <div class="admin-drawers-row">
+            <details class="admin-card-drawer">
+              <summary>Ödeme &amp; IBAN ${!isFullyPaid ? `(${fmtTry(rem)})` : '(Tam)'}</summary>
+              <div class="admin-drawer-body">
+                <div class="admin-pay-summary">
+                  <span>Ödenen: <strong style="color:var(--brand-sage);">${fmtTry(paid)}</strong></span>
+                  <span>Kalan: <strong style="color:${isFullyPaid ? 'var(--brand-sage)' : 'var(--brand-primary)'};">${fmtTry(rem)}</strong></span>
+                </div>
+                <div class="admin-pay-controls">
+                  <input type="number" class="pay-inline-input" min="0" max="${Number(o.totalPrice) || 0}" step="50" value="${paid}" aria-label="Ödenen tutar" data-pay-input="${esc(o.code)}" />
+                  <button type="button" class="btn-secondary" data-pay-save="${esc(o.code)}" style="padding:6px 11px; font-size:0.76rem;">Kaydet</button>
+                  ${isFullyPaid ? `<button type="button" class="btn-secondary" data-pay-reset="${esc(o.code)}" style="padding:6px 10px; font-size:0.75rem;">Sıfırla</button>` : ''}
+                </div>
+                <div class="admin-pay-controls" style="margin-top:8px;">
+                  <button type="button" class="btn-sms" data-send-sms-order="${esc(o.code)}">SMS IBAN Gönder</button>
+                  <button type="button" class="btn-wa" data-send-wa-order="${esc(o.code)}">WhatsApp IBAN</button>
+                </div>
+              </div>
+            </details>
 
-          <div class="order-card-footer">
-            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-              ${
-                nextSt
-                  ? `<button type="button" class="btn-advance" data-admin-stage="${nextSt.key}" data-order-code="${esc(o.code)}">${esc(st.nextActionLabel)} →</button>`
-                  : `<span style="font-size:0.84rem; font-weight:700; color:var(--brand-sage);">✓ Teslimat tamamlandı</span>`
-              }
-              <button type="button" class="btn-secondary" data-preview-code="${esc(o.code)}">Canlı Sahneyi Gör</button>
-            </div>
-            <button type="button" class="btn-danger-ghost" data-delete-code="${esc(o.code)}">Siparişi Sil</button>
+            <details class="admin-card-drawer">
+              <summary>Aşamalar &amp; İşlemler</summary>
+              <div class="admin-drawer-body">
+                <div class="stage-control-row" style="margin-bottom:10px;">
+                  ${ORDER_STAGES.map((x, idx) => `
+                    <button type="button" class="stage-mini-btn ${idx === sIdx ? 'is-active' : idx < sIdx ? 'is-passed' : ''}" data-admin-stage="${x.key}" data-order-code="${esc(o.code)}">
+                      ${esc(x.shortLabel)}
+                    </button>
+                  `).join('')}
+                </div>
+                <div class="admin-drawer-footer">
+                  <button type="button" class="btn-secondary" data-preview-code="${esc(o.code)}" style="padding:6px 11px; font-size:0.76rem;">Müşteri Ekranı</button>
+                  <button type="button" class="btn-danger-ghost ${isConfirmDel ? 'is-confirming' : ''}" data-delete-code="${esc(o.code)}">
+                    ${isConfirmDel ? 'Silmeyi Onayla (Tekrar Bas)' : 'Siparişi Sil'}
+                  </button>
+                </div>
+              </div>
+            </details>
           </div>
         </article>
       `;
@@ -2437,7 +2546,19 @@ function initEvents() {
     }
 
     const subTab = e.target.closest('[data-admin-subtab]');
-    if (subTab) { state.adminSubTab = subTab.dataset.adminSubtab; renderAdminView(); return; }
+    if (subTab) {
+      state.adminSubTab = subTab.dataset.adminSubtab;
+      state.pendingDeleteCode = '';
+      renderAdminView();
+      return;
+    }
+
+    const cariFilterBtn = e.target.closest('[data-cari-filter]');
+    if (cariFilterBtn) {
+      state.adminCariFilter = cariFilterBtn.dataset.cariFilter;
+      renderAdminView();
+      return;
+    }
 
     const af = e.target.closest('[data-admin-filter]');
     if (af) { state.adminFilter = af.dataset.adminFilter; renderAdminView(); return; }
@@ -2451,7 +2572,7 @@ function initEvents() {
         try {
           await updateOrderStatusInFirestore(ord, newStage);
           const stObj = ORDER_STAGES.find((s) => s.key === newStage);
-          showToast(`#${code} → ${stObj ? stObj.label : newStage} güncellendi!`, 'success');
+          showToast(`#${code} → ${stObj ? stObj.label : newStage} güncellendi`, 'success');
         } catch {
           showToast('Durum güncellenemedi. Yönetici yetkinizi kontrol edin.', 'accent');
         }
@@ -2474,6 +2595,13 @@ function initEvents() {
     const delBtn = e.target.closest('[data-delete-code]');
     if (delBtn) {
       const code = delBtn.dataset.deleteCode;
+      if (state.pendingDeleteCode !== code) {
+        state.pendingDeleteCode = code;
+        renderAdminView();
+        showToast('Silmek için "Silmeyi Onayla" butonuna tekrar dokunun.', 'accent');
+        return;
+      }
+      state.pendingDeleteCode = '';
       try {
         await deleteOrderInFirestore(code);
         showToast(`#${code} silindi.`, 'accent');
@@ -2780,6 +2908,11 @@ function initEvents() {
 
   document.getElementById('admin-search-input')?.addEventListener('input', (e) => {
     state.adminSearch = e.target.value;
+    renderAdminView();
+  });
+
+  document.getElementById('admin-cari-search')?.addEventListener('input', (e) => {
+    state.adminCariSearch = e.target.value;
     renderAdminView();
   });
 }

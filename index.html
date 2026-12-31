@@ -580,6 +580,11 @@
                   <span id="summary-total" class="summary-total">950 ₺</span>
                 </div>
 
+                <div class="delivery-schedule-note">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                  <span>Gün içi siparişler akşam taze hazırlanır, <strong>en erken ertesi gün</strong> soğuk teslim edilir.</span>
+                </div>
+
                 <button type="button" id="order-submit-btn" class="btn-primary">
                   <span id="order-submit-label">Siparişi Onayla — 950 ₺</span>
                 </button>
@@ -789,140 +794,180 @@
         <div id="admin-dashboard-section" class="hidden">
           <div class="admin-topbar">
             <div>
-              <h2 class="section-title">Hatçe Bacı Canlı Yönetim Paneli</h2>
-              <p style="margin:3px 0 0; font-size:0.84rem; color:var(--ink-secondary);">
-                Anlık senkronize — sipariş, ödeme ve ayar değişiklikleri anında güncellenir.
-              </p>
+              <h2 class="section-title">Yönetim Paneli</h2>
+              <p class="admin-subtitle">Sipariş, tahsilat ve atölye kontrolü</p>
             </div>
             <div class="admin-actions">
               <button type="button" id="admin-shop-toggle" class="btn-secondary">Atölye: Açık</button>
-              <button type="button" class="btn-secondary" data-nav="order">Müşteri Ekranı</button>
-              <button type="button" id="admin-logout-btn" class="btn-secondary">Çıkış Yap</button>
+              <button type="button" id="admin-logout-btn" class="btn-secondary">Çıkış</button>
             </div>
           </div>
 
           <div id="admin-auth-warning" class="closed-banner hidden" role="alert"></div>
 
-          <div class="stats-grid stats-grid-6">
-            <div class="stat-card"><div class="stat-label">Aktif Sipariş</div><div id="stat-active-orders" class="stat-value accent">0</div></div>
-            <div class="stat-card"><div class="stat-label">Üretilecek Mantı</div><div id="stat-pending-kg" class="stat-value">0 kg</div></div>
-            <div class="stat-card"><div class="stat-label">Teslim Edilen</div><div id="stat-delivered" class="stat-value sage">0</div></div>
-            <div class="stat-card"><div class="stat-label">Toplam Ciro</div><div id="stat-revenue" class="stat-value">0 ₺</div></div>
-            <div class="stat-card"><div class="stat-label">Tahsil Edilen</div><div id="stat-collected" class="stat-value sage">0 ₺</div></div>
-            <div class="stat-card"><div class="stat-label">Bekleyen Alacak</div><div id="stat-pending-balance" class="stat-value accent">0 ₺</div></div>
+          <!-- Kompakt 4'lü Özet Şeridi -->
+          <div class="admin-kpi-strip">
+            <button type="button" class="admin-kpi-tile" data-admin-subtab="orders">
+              <span class="stat-label">Hazırlanacak</span>
+              <span id="stat-active-orders" class="stat-value accent">0</span>
+              <span id="stat-pending-kg" class="admin-kpi-meta">0 kg toplam</span>
+            </button>
+            <button type="button" class="admin-kpi-tile" data-admin-subtab="customers">
+              <span class="stat-label">Bekleyen Alacak</span>
+              <span id="stat-pending-balance" class="stat-value accent">0 ₺</span>
+              <span id="stat-unpaid-meta" class="admin-kpi-meta">Tahsilata git →</span>
+            </button>
+            <div class="admin-kpi-tile is-static">
+              <span class="stat-label">Tahsil Edilen</span>
+              <span id="stat-collected" class="stat-value sage">0 ₺</span>
+              <span class="admin-kpi-meta">Ödenmiş tutar</span>
+            </div>
+            <div class="admin-kpi-tile is-static">
+              <span class="stat-label">Toplam Ciro</span>
+              <span id="stat-revenue" class="stat-value">0 ₺</span>
+              <span id="stat-delivered" class="admin-kpi-meta">0 teslim</span>
+            </div>
           </div>
 
-          <!-- Admin Sub-Tabs -->
-          <div class="filter-pills" style="margin-bottom:14px;">
-            <button type="button" class="filter-pill is-active" data-admin-subtab="orders">Canlı Siparişler</button>
-            <button type="button" class="filter-pill" data-admin-subtab="analytics">
-              Ziyaretçiler
+          <!-- Sade 4 Sekmeli Yönetim Menüsü -->
+          <div class="admin-seg-tabs" role="tablist">
+            <button type="button" class="admin-seg-btn is-active" data-admin-subtab="orders">
+              <span>Siparişler</span>
+              <span id="admin-orders-tab-badge" class="admin-mini-count hidden">0</span>
+            </button>
+            <button type="button" class="admin-seg-btn" data-admin-subtab="customers">
+              <span>Ödemeler</span>
+              <span id="admin-unpaid-tab-badge" class="admin-mini-count hidden">0</span>
+            </button>
+            <button type="button" class="admin-seg-btn" data-admin-subtab="analytics">
+              <span>Ziyaretçiler</span>
               <span id="admin-analytics-tab-badge" class="admin-mini-count hidden">0</span>
             </button>
-            <button type="button" class="filter-pill" data-admin-subtab="customers">Müşteriler &amp; Cari Borç</button>
-            <button type="button" class="filter-pill" data-admin-subtab="settings">Fiyat, Nokta &amp; Gizli IBAN</button>
+            <button type="button" class="admin-seg-btn" data-admin-subtab="settings">
+              <span>Ayarlar</span>
+            </button>
           </div>
 
-          <!-- Sub-Tab 1: Orders -->
+          <!-- Sekme 1: Siparişler & Üretim Özeti -->
           <div id="admin-pane-orders">
+            <div id="admin-batch-summary" class="admin-batch-summary hidden"></div>
             <div class="admin-filter-bar">
               <div id="admin-filter-pills" class="filter-pills"></div>
-              <input type="search" id="admin-search-input" class="text-input search-box" placeholder="Ad, telefon, teslimat noktası veya #kod ara..." />
+              <input type="search" id="admin-search-input" class="text-input search-box" placeholder="Ad, telefon, nokta veya #kod ara..." />
             </div>
             <div id="admin-orders-list" class="admin-orders-list"></div>
           </div>
 
-          <!-- Sub-Tab 1.5: Live Visitor & Pageview Analytics -->
+          <!-- Sekme 2: Ödemeler & Müşteri Cari Borçları -->
+          <div id="admin-pane-customers" class="hidden">
+            <div class="surface-card">
+              <div class="card-title-row" style="margin-bottom:10px;">
+                <div>
+                  <h3 style="margin:0; font-size:1.02rem;">Ödemeler &amp; Müşteri Bakiyeleri</h3>
+                  <p style="margin:2px 0 0; font-size:0.78rem; color:var(--ink-secondary);">
+                    Parça parça ödemeler en eski açık siparişten otomatik düşer.
+                  </p>
+                </div>
+              </div>
+              <div class="admin-filter-bar" style="margin-bottom:12px;">
+                <div class="filter-pills">
+                  <button type="button" class="filter-pill is-active" data-cari-filter="debt">Borcu Olanlar</button>
+                  <button type="button" class="filter-pill" data-cari-filter="all">Tüm Müşteriler</button>
+                </div>
+                <input type="search" id="admin-cari-search" class="text-input search-box" placeholder="Müşteri adı veya telefon ara..." />
+              </div>
+              <div id="admin-customers-list"></div>
+            </div>
+          </div>
+
+          <!-- Sekme 3: Canlı Ziyaretçiler -->
           <div id="admin-pane-analytics" class="hidden">
             <div id="admin-analytics-root"></div>
           </div>
 
-          <!-- Sub-Tab 2: Delivery Points, Price & Private IBAN Control -->
+          <!-- Sekme 4: Sade Katlanabilir Ayarlar -->
           <div id="admin-pane-settings" class="hidden">
-            <div class="admin-settings-box">
-              <div>
-                <h3 style="margin:0 0 8px; font-size:1rem;">Kilogram Fiyatı Ayarı</h3>
-                <p style="margin:0 0 10px; font-size:0.82rem; color:var(--ink-secondary);">
-                  Değiştirdiğiniz fiyat anında müşteri ekranına yansır.
-                </p>
-                <div class="access-row">
-                  <input type="number" id="admin-price-input" class="text-input" min="50" step="10" />
-                  <button type="button" id="admin-save-price-btn" class="btn-advance">Fiyatı Kaydet</button>
+            <div class="admin-acc-stack">
+
+              <details class="admin-acc-card" open>
+                <summary class="admin-acc-summary">
+                  <div>
+                    <strong>Kilo Fiyatı &amp; Atölye Durumu</strong>
+                    <small>Değişiklik anında müşteri ekranına yansır</small>
+                  </div>
+                  <span id="acc-price-badge" class="step-tag">950 ₺ / kg</span>
+                </summary>
+                <div class="admin-acc-body">
+                  <div class="access-row">
+                    <input type="number" id="admin-price-input" class="text-input" min="50" step="10" />
+                    <button type="button" id="admin-save-price-btn" class="btn-advance">Fiyatı Kaydet</button>
+                  </div>
                 </div>
-              </div>
+              </details>
 
-              <div>
-                <h3 style="margin:0 0 8px; font-size:1rem;">Teslimat Noktaları Yönetimi</h3>
-                <p style="margin:0 0 8px; font-size:0.82rem; color:var(--ink-secondary);">
-                  Müşteriler yalnızca bu listedeki teslimat noktalarından seçim yapabilir. Yeni site veya kurum ekleyip kaldırabilirsiniz.
-                </p>
-                <div id="admin-site-tag-list" class="site-tag-list"></div>
-                <div class="access-row">
-                  <input type="text" id="admin-new-site-input" class="text-input" placeholder="Yeni teslimat noktası (örn. Çankaya Belediyesi)" />
-                  <button type="button" id="admin-add-site-btn" class="btn-advance">+ Nokta Ekle</button>
+              <details class="admin-acc-card">
+                <summary class="admin-acc-summary">
+                  <div>
+                    <strong>Teslimat Noktaları</strong>
+                    <small>Müşteriler yalnızca bu listedeki noktaları seçebilir</small>
+                  </div>
+                  <span id="acc-sites-badge" class="step-tag">4 nokta</span>
+                </summary>
+                <div class="admin-acc-body">
+                  <div id="admin-site-tag-list" class="site-tag-list"></div>
+                  <div class="access-row" style="margin-top:8px;">
+                    <input type="text" id="admin-new-site-input" class="text-input" placeholder="Yeni teslimat noktası (örn. Çankaya Belediyesi)" />
+                    <button type="button" id="admin-add-site-btn" class="btn-advance">+ Ekle</button>
+                  </div>
                 </div>
-              </div>
-            </div>
+              </details>
 
-            <!-- Gizli IBAN & Ödeme Mesajı Ayarları (Sadece Yönetici Erişebilir) -->
-            <div class="admin-iban-card">
-              <div class="card-title-row" style="margin-bottom:8px;">
-                <h3 style="margin:0; font-size:1.02rem;">Gizli IBAN &amp; Ödeme Mesajı Ayarları</h3>
-                <span class="step-tag">Sadece Yönetici</span>
-              </div>
-              <p style="margin:0 0 12px; font-size:0.82rem; color:var(--ink-secondary);">
-                IBAN bilginiz sitede herkese görünmez; yalnızca siz bir siparişten veya müşteri kartından <strong>SMS</strong> ya da <strong>WhatsApp</strong> butonuna bastığınızda o müşterinin mesajına otomatik eklenir.
-              </p>
-
-              <div class="field-grid two-col" style="margin-bottom:10px;">
-                <div class="field-group">
-                  <label for="admin-iban-input" class="field-label">IBAN Numaranız</label>
-                  <input type="text" id="admin-iban-input" class="text-input" placeholder="TR00 0000 0000 0000 0000 0000 00" maxlength="40" />
+              <details class="admin-acc-card">
+                <summary class="admin-acc-summary">
+                  <div>
+                    <strong>Gizli IBAN &amp; Ödeme Mesajı</strong>
+                    <small>Sadece SMS / WhatsApp gönderirken müşteriye iletilir</small>
+                  </div>
+                  <span id="acc-iban-badge" class="step-tag">Ayarla</span>
+                </summary>
+                <div class="admin-acc-body">
+                  <div class="field-grid two-col" style="margin-bottom:10px;">
+                    <div class="field-group">
+                      <label for="admin-iban-input" class="field-label">IBAN Numaranız</label>
+                      <input type="text" id="admin-iban-input" class="text-input" placeholder="TR00 0000 0000 0000 0000 0000 00" maxlength="40" />
+                    </div>
+                    <div class="field-group">
+                      <label for="admin-holder-input" class="field-label">Hesap Sahibi Ad Soyad</label>
+                      <input type="text" id="admin-holder-input" class="text-input" placeholder="Örn. Burak Tonoz" maxlength="80" />
+                    </div>
+                  </div>
+                  <div class="access-row" style="margin-bottom:12px;">
+                    <input type="text" id="admin-bank-input" class="text-input" placeholder="Banka Adı (isteğe bağlı)" maxlength="60" />
+                    <button type="button" id="admin-save-iban-btn" class="btn-advance">IBAN Kaydet</button>
+                  </div>
+                  <div class="iban-preview-box">
+                    <div class="iban-preview-label">Hazır SMS / WhatsApp Önizlemesi</div>
+                    <pre id="admin-iban-preview" class="iban-preview-text"></pre>
+                  </div>
                 </div>
-                <div class="field-group">
-                  <label for="admin-holder-input" class="field-label">Hesap Sahibi Ad Soyad</label>
-                  <input type="text" id="admin-holder-input" class="text-input" placeholder="Örn. Burak Tonoz" maxlength="80" />
+              </details>
+
+              <details class="admin-acc-card">
+                <summary class="admin-acc-summary">
+                  <div>
+                    <strong>Migros Malzeme Fiyatları</strong>
+                    <small>Şeffaf Mutfak sayfasındaki raf fiyatları</small>
+                  </div>
+                  <span class="step-tag">7 ürün</span>
+                </summary>
+                <div class="admin-acc-body">
+                  <div id="admin-ingredients-editor" class="admin-ingredients-editor"></div>
+                  <button type="button" id="admin-save-ingredients-btn" class="btn-advance" style="margin-top:12px;">
+                    Malzeme Fiyatlarını Kaydet
+                  </button>
                 </div>
-              </div>
+              </details>
 
-              <div class="access-row" style="margin-bottom:12px;">
-                <input type="text" id="admin-bank-input" class="text-input" placeholder="Banka Adı (isteğe bağlı, örn. Garanti BBVA)" maxlength="60" />
-                <button type="button" id="admin-save-iban-btn" class="btn-advance">IBAN Bilgilerini Kaydet</button>
-              </div>
-
-              <div class="iban-preview-box">
-                <div class="iban-preview-label">Hazır SMS / WhatsApp Önizlemesi</div>
-                <pre id="admin-iban-preview" class="iban-preview-text"></pre>
-              </div>
-            </div>
-
-            <!-- Migros Malzeme Raf Fiyatları (Şeffaf Mutfak Kontrolü) -->
-            <div class="admin-ingredients-card">
-              <div class="card-title-row" style="margin-bottom:8px;">
-                <h3 style="margin:0; font-size:1.02rem;">Migros Malzeme Fiyatları</h3>
-                <span class="step-tag">Şeffaf Mutfak</span>
-              </div>
-              <p style="margin:0 0 12px; font-size:0.82rem; color:var(--ink-secondary);">
-                Migros raf fiyatları değiştikçe buradan güncelleyebilirsiniz; güncelleme tarihi otomatik yenilenir.
-              </p>
-              <div id="admin-ingredients-editor" class="admin-ingredients-editor"></div>
-              <button type="button" id="admin-save-ingredients-btn" class="btn-advance" style="margin-top:12px;">
-                Malzeme Fiyatlarını Kaydet
-              </button>
-            </div>
-          </div>
-
-          <!-- Sub-Tab 3: Customers & Cumulative Balance (Cari) -->
-          <div id="admin-pane-customers" class="hidden">
-            <div class="surface-card">
-              <div class="card-title-row" style="margin-bottom:6px;">
-                <h3 style="margin:0; font-size:1.05rem;">Müşteri Hesapları &amp; Toplam Borç Takibi</h3>
-                <span class="step-tag">Cari Özet</span>
-              </div>
-              <p style="margin:0 0 14px; font-size:0.82rem; color:var(--ink-secondary);">
-                Parça parça verilen tüm siparişler müşteri bazında toplanır. Toplu ödeme girdiğinizde en eski açık siparişten başlayarak otomatik düşer.
-              </p>
-              <div id="admin-customers-list"></div>
             </div>
           </div>
         </div>
