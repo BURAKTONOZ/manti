@@ -115,6 +115,7 @@ const state = {
   ingredientsConfig: { prices: { ...DEFAULT_INGREDIENT_PRICES }, updatedAt: null },
   adminPrivateConfig: { ...DEFAULT_ADMIN_PRIVATE_CONFIG },
   selectedKilos: 1,
+  selectedDeliveryPoint: '',
   workshopPreviewStage: 'factory',
   homeWorkshopMode: 'auto', // 'auto' (active order if exists, else full line) | 'all' (force full line preview)
   submittingOrder: false,
@@ -251,6 +252,42 @@ function saveLocalCache() {
   }
 }
 
+function isInstitutionPoint(name) {
+  const lower = String(name || '').toLocaleLowerCase('tr-TR');
+  if (!lower) return false;
+  if (/(sitesi|site\b|evleri|konak|residence|rezidans|apartman|villalar)/i.test(lower)) {
+    return false;
+  }
+  return /(belediye|banka|bakanl|kurum|müdürl|hastane|üniversite|plaza|ofis|meclis|adliye|ajans|oda|valilik|kaymakaml)/i.test(lower);
+}
+
+function getDeliveryPointIcon(name) {
+  return isInstitutionPoint(name) ? '🏛️' : '🏠';
+}
+
+function getDeliveryDetailPlaceholder(pointName) {
+  if (!pointName) return 'Örn. B Blok Daire 8 veya Fen İşleri 4. Kat';
+  if (isInstitutionPoint(pointName)) {
+    return 'Örn. Destek Hizmetleri Birimi, 4. Kat, Oda 408';
+  }
+  return 'Örn. B Blok, 3. Kat, Daire 12';
+}
+
+function isActiveDeliveryPoint(pointName) {
+  const val = String(pointName || '').trim();
+  if (!val) return false;
+  return state.shopConfig.quickSites.includes(val);
+}
+
+function setSelectedDeliveryPoint(pointName) {
+  const val = isActiveDeliveryPoint(pointName) ? String(pointName).trim() : '';
+  state.selectedDeliveryPoint = val;
+  const hiddenEl = document.getElementById('input-site-name');
+  if (hiddenEl) hiddenEl.value = val;
+  const blockEl = document.getElementById('input-block-flat');
+  if (blockEl) blockEl.placeholder = getDeliveryDetailPlaceholder(val);
+}
+
 function hasCompleteSavedProfile() {
   const p = state.customerProfile;
   if (!p) return false;
@@ -258,7 +295,8 @@ function hasCompleteSavedProfile() {
   return (
     String(p.name || '').trim().length >= 2 &&
     /^[0-9]{10,12}$/.test(normPhone) &&
-    String(p.siteName || '').trim().length >= 2
+    isActiveDeliveryPoint(p.siteName) &&
+    String(p.blockFlat || '').trim().length >= 2
   );
 }
 
@@ -266,11 +304,12 @@ function prefillOrderForm(profile) {
   if (!profile) return;
   const nameEl = document.getElementById('input-customer-name');
   const phoneEl = document.getElementById('input-phone');
-  const siteEl = document.getElementById('input-site-name');
   const blockEl = document.getElementById('input-block-flat');
   if (nameEl && !nameEl.value && profile.name) nameEl.value = profile.name;
   if (phoneEl && !phoneEl.value && profile.phone) phoneEl.value = formatPhoneDisplay(profile.phone);
-  if (siteEl && !siteEl.value && profile.siteName) siteEl.value = profile.siteName;
+  if (!state.selectedDeliveryPoint && isActiveDeliveryPoint(profile.siteName)) {
+    setSelectedDeliveryPoint(profile.siteName);
+  }
   if (blockEl && !blockEl.value && profile.blockFlat) blockEl.value = profile.blockFlat;
 }
 
@@ -868,18 +907,37 @@ function renderOrderView() {
       nameOut.textContent = `${p.name} • ${formatPhoneDisplay(p.phone)}`;
     }
     if (linesOut) {
-      linesOut.textContent = `🏠 ${p.siteName}${p.blockFlat ? ` — ${p.blockFlat}` : ''}`;
+      linesOut.textContent = `${getDeliveryPointIcon(p.siteName)} ${p.siteName}${p.blockFlat ? ` — ${p.blockFlat}` : ''}`;
     }
+  }
+
+  if (state.selectedDeliveryPoint && !quickSites.includes(state.selectedDeliveryPoint)) {
+    setSelectedDeliveryPoint('');
+  }
+  const blockInputEl = document.getElementById('input-block-flat');
+  if (blockInputEl) {
+    blockInputEl.placeholder = getDeliveryDetailPlaceholder(state.selectedDeliveryPoint);
   }
 
   const quickSitesEl = document.getElementById('quick-sites');
   if (quickSitesEl) {
     quickSitesEl.innerHTML = quickSites
-      .map((site, idx) => `
-        <button type="button" class="mini-chip ${idx === 0 ? 'is-highlight' : ''}" data-quick-site="${esc(site)}">
-          ${esc(site)}
-        </button>
-      `)
+      .map((site) => {
+        const isSel = state.selectedDeliveryPoint === site;
+        return `
+          <button
+            type="button"
+            role="radio"
+            aria-checked="${isSel ? 'true' : 'false'}"
+            class="delivery-point-card ${isSel ? 'is-selected' : ''}"
+            data-quick-site="${esc(site)}"
+          >
+            <span class="delivery-point-icon" aria-hidden="true">${getDeliveryPointIcon(site)}</span>
+            <span class="delivery-point-name">${esc(site)}</span>
+            <span class="delivery-point-check" aria-hidden="true">✓</span>
+          </button>
+        `;
+      })
       .join('');
   }
 
@@ -1155,7 +1213,7 @@ function renderTrackerView() {
             <span class="detail-item-value">${fmtKg(tracked.kilos)} ${esc(tracked.productName)}</span>
           </div>
           <div>
-            <span class="detail-item-label">Site / Adres</span>
+            <span class="detail-item-label">Teslimat Noktası</span>
             <span class="detail-item-value">${esc(tracked.siteName)}${tracked.blockFlat ? ` — ${esc(tracked.blockFlat)}` : ''}</span>
           </div>
           <div>
@@ -1390,7 +1448,7 @@ function renderAdminView() {
       .map((site) => `
         <span class="site-tag-item">
           <span>${esc(site)}</span>
-          <button type="button" class="site-tag-remove" data-remove-site="${esc(site)}" aria-label="Siteyi kaldır">×</button>
+          <button type="button" class="site-tag-remove" data-remove-site="${esc(site)}" aria-label="Teslimat noktasını kaldır">×</button>
         </span>
       `)
       .join('');
@@ -1440,7 +1498,7 @@ function renderAdminView() {
                         ${badgeHtml}
                       </div>
                       <div style="font-size:0.81rem; color:var(--ink-secondary); margin-top:3px;">
-                        <strong>${esc(formatPhoneDisplay(c.phone))}</strong> • 🏠 ${esc(c.siteName)}${c.blockFlat ? ` (${esc(c.blockFlat)})` : ''} • ${c.orderCount} sipariş (${fmtKg(c.totalKg)})
+                        <strong>${esc(formatPhoneDisplay(c.phone))}</strong> • ${getDeliveryPointIcon(c.siteName)} ${esc(c.siteName)}${c.blockFlat ? ` (${esc(c.blockFlat)})` : ''} • ${c.orderCount} sipariş (${fmtKg(c.totalKg)})
                       </div>
                     </div>
                   </div>
@@ -1535,7 +1593,7 @@ function renderAdminView() {
                 ${renderOrderPaymentBadge(o)}
               </h3>
               <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:4px;">
-                <span class="site-badge">🏠 ${esc(o.siteName)}${o.blockFlat ? ` • ${esc(o.blockFlat)}` : ''}</span>
+                <span class="site-badge">${getDeliveryPointIcon(o.siteName)} ${esc(o.siteName)}${o.blockFlat ? ` • ${esc(o.blockFlat)}` : ''}</span>
                 <span style="font-size:0.78rem; color:var(--ink-muted); font-weight:700;">#${esc(o.code)} • ${esc(o.timeline?.alindi || formatTimestampHourMin(o.createdAt))}</span>
               </div>
               <p class="order-meta-line">
@@ -1677,26 +1735,44 @@ async function handleOrderSubmit(e) {
 
   const nameEl = document.getElementById('input-customer-name');
   const phoneEl = document.getElementById('input-phone');
-  const siteEl = document.getElementById('input-site-name');
+  const quickSitesEl = document.getElementById('quick-sites');
   const blockEl = document.getElementById('input-block-flat');
   const noteEl = document.getElementById('input-note');
 
   const usingSavedCard = hasCompleteSavedProfile() && !state.editingAddress;
   const name = usingSavedCard ? String(state.customerProfile.name || '').trim() : nameEl.value.trim();
   const normPhone = normalizePhone(usingSavedCard ? state.customerProfile.phone : phoneEl.value);
-  const site = usingSavedCard ? String(state.customerProfile.siteName || '').trim() : siteEl.value.trim();
-  const blockFlat = usingSavedCard ? String(state.customerProfile.blockFlat || '').trim() : blockEl.value;
+  const site = usingSavedCard
+    ? String(state.customerProfile.siteName || '').trim()
+    : String(state.selectedDeliveryPoint || '').trim();
+  const blockFlat = usingSavedCard
+    ? String(state.customerProfile.blockFlat || '').trim()
+    : blockEl.value.trim();
+
+  const validName = name.length >= 2;
+  const validPhone = /^[0-9]{10,12}$/.test(normPhone);
+  const validSite = isActiveDeliveryPoint(site);
+  const validBlock = blockFlat.length >= 2;
 
   if (!usingSavedCard) {
-    nameEl.classList.toggle('is-error', name.length < 2);
-    phoneEl.classList.toggle('is-error', !/^[0-9]{10,12}$/.test(normPhone));
-    siteEl.classList.toggle('is-error', site.length < 2);
+    nameEl?.classList.toggle('is-error', !validName);
+    phoneEl?.classList.toggle('is-error', !validPhone);
+    quickSitesEl?.classList.toggle('is-error', !validSite);
+    blockEl?.classList.toggle('is-error', !validBlock);
   }
 
-  if (name.length < 2 || !/^[0-9]{10,12}$/.test(normPhone) || site.length < 2) {
+  if (!validName || !validPhone || !validSite || !validBlock) {
     state.editingAddress = true;
     renderOrderView();
-    showToast('Lütfen Ad Soyad, geçerli Telefon Numarası ve Site İsmi girin.', 'accent');
+    if (!validSite) {
+      document.getElementById('quick-sites')?.classList.add('is-error');
+      showToast('Lütfen listeden bir Teslimat Noktası seçin.', 'accent');
+    } else if (!validBlock) {
+      document.getElementById('input-block-flat')?.classList.add('is-error');
+      showToast('Lütfen Blok / Daire / Birim / Kat bilgisini yazın.', 'accent');
+    } else {
+      showToast('Lütfen Ad Soyad ve geçerli Telefon Numarası girin.', 'accent');
+    }
     return;
   }
 
@@ -1722,12 +1798,11 @@ function restorePendingOrderFields(pendingOrder) {
   if (!pendingOrder) return;
   const nameEl = document.getElementById('input-customer-name');
   const phoneEl = document.getElementById('input-phone');
-  const siteEl = document.getElementById('input-site-name');
   const blockEl = document.getElementById('input-block-flat');
   const noteEl = document.getElementById('input-note');
   if (nameEl && pendingOrder.customerName) nameEl.value = pendingOrder.customerName;
   if (phoneEl && pendingOrder.phone) phoneEl.value = formatPhoneDisplay(pendingOrder.phone);
-  if (siteEl && pendingOrder.siteName) siteEl.value = pendingOrder.siteName;
+  if (pendingOrder.siteName) setSelectedDeliveryPoint(pendingOrder.siteName);
   if (blockEl && pendingOrder.blockFlat) blockEl.value = pendingOrder.blockFlat;
   if (noteEl && pendingOrder.note) noteEl.value = pendingOrder.note;
   if (pendingOrder.kilos) state.selectedKilos = Number(pendingOrder.kilos) || 1;
@@ -1913,8 +1988,13 @@ function initEvents() {
 
     const qs = e.target.closest('[data-quick-site]');
     if (qs) {
-      const inp = document.getElementById('input-site-name');
-      if (inp) { inp.value = qs.dataset.quickSite; inp.classList.remove('is-error'); inp.focus(); }
+      setSelectedDeliveryPoint(qs.dataset.quickSite);
+      document.getElementById('quick-sites')?.classList.remove('is-error');
+      renderOrderView();
+      const blockInp = document.getElementById('input-block-flat');
+      if (blockInp && !blockInp.value.trim()) {
+        blockInp.focus();
+      }
       return;
     }
 
@@ -2163,17 +2243,23 @@ function initEvents() {
       const target = remSite.dataset.removeSite;
       const nextSites = state.shopConfig.quickSites.filter((s) => s !== target);
       if (!nextSites.length) {
-        showToast('En az 1 hızlı site bulunmalıdır.', 'accent');
+        showToast('En az 1 teslimat noktası bulunmalıdır.', 'accent');
         return;
       }
       try {
         await saveShopConfig({ ...state.shopConfig, quickSites: nextSites });
-        showToast(`"${target}" hızlı listeden kaldırıldı.`, 'accent');
+        showToast(`"${target}" teslimat noktalarından kaldırıldı.`, 'accent');
       } catch {
-        showToast('Site listesi kaydedilemedi.', 'accent');
+        showToast('Teslimat noktaları kaydedilemedi.', 'accent');
       }
       return;
     }
+  });
+
+  ['input-customer-name', 'input-phone', 'input-block-flat'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('input', (e) => {
+      e.target.classList.remove('is-error');
+    });
   });
 
   document.getElementById('weight-minus-btn')?.addEventListener('click', () => {
@@ -2224,20 +2310,20 @@ function initEvents() {
     const inp = document.getElementById('admin-new-site-input');
     const name = (inp?.value || '').trim();
     if (name.length < 2) {
-      showToast('Lütfen geçerli bir site adı yazın.', 'accent');
+      showToast('Lütfen geçerli bir teslimat noktası yazın.', 'accent');
       return;
     }
     if (state.shopConfig.quickSites.includes(name)) {
-      showToast('Bu site zaten listede var.', 'accent');
+      showToast('Bu teslimat noktası zaten listede var.', 'accent');
       return;
     }
-    const nextSites = [name, ...state.shopConfig.quickSites].slice(0, 30);
+    const nextSites = [...state.shopConfig.quickSites, name].slice(0, 30);
     try {
       await saveShopConfig({ ...state.shopConfig, quickSites: nextSites });
       inp.value = '';
-      showToast(`"${name}" hızlı site menüsüne eklendi!`, 'success');
+      showToast(`"${name}" teslimat noktalarına eklendi!`, 'success');
     } catch {
-      showToast('Site eklenemedi.', 'accent');
+      showToast('Teslimat noktası eklenemedi.', 'accent');
     }
   });
 
@@ -2302,6 +2388,9 @@ function boot() {
 
   subscribeShopConfig((cfg) => {
     state.shopConfig = cfg;
+    if (state.customerProfile && !state.selectedDeliveryPoint) {
+      prefillOrderForm(state.customerProfile);
+    }
     if (resolveShopConfigReady) {
       resolveShopConfigReady();
       resolveShopConfigReady = null;

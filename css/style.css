@@ -610,6 +610,123 @@ button { cursor: pointer; }
 .mini-chip:hover { border-color: var(--brand-primary); color: var(--brand-primary); background: var(--brand-primary-soft); }
 .mini-chip.is-highlight { background: var(--brand-gold-soft); border-color: rgba(214, 138, 39, 0.4); color: #7C4B09; }
 
+.delivery-point-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.delivery-point-hint-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-pill);
+  padding: 2px 9px;
+}
+.delivery-point-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  transition: box-shadow 0.18s ease, background 0.18s ease;
+}
+.delivery-point-grid.is-error {
+  box-shadow: 0 0 0 2px var(--brand-primary);
+  background: var(--brand-primary-soft);
+  padding: 6px;
+}
+.delivery-point-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  text-align: left;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  padding: 10px 11px;
+  color: var(--ink-primary);
+  font-size: 0.83rem;
+  font-weight: 700;
+  line-height: 1.25;
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.delivery-point-card:hover {
+  border-color: rgba(196, 69, 43, 0.55);
+  background: #FFF9F5;
+  transform: translateY(-1px);
+}
+.delivery-point-card:active {
+  transform: scale(0.985);
+}
+.delivery-point-card.is-selected {
+  border-color: var(--brand-primary);
+  background: var(--brand-primary-soft);
+  box-shadow: 0 4px 12px rgba(196, 69, 43, 0.14);
+}
+.delivery-point-icon {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--bg-subtle);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.96rem;
+}
+.delivery-point-card.is-selected .delivery-point-icon {
+  background: #FFFFFF;
+  box-shadow: 0 2px 6px rgba(196, 69, 43, 0.14);
+}
+.delivery-point-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+.delivery-point-check {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: transparent;
+  background: transparent;
+  transition: all 0.15s ease;
+}
+.delivery-point-card.is-selected .delivery-point-check {
+  border-color: var(--brand-primary);
+  background: var(--brand-primary);
+  color: #FFFFFF;
+}
+.delivery-point-note {
+  margin: 4px 0 0;
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  line-height: 1.35;
+}
+@media (max-width: 520px) {
+  .delivery-point-grid {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+  .delivery-point-card {
+    padding: 9px 12px;
+    font-size: 0.87rem;
+  }
+}
+
 .order-summary-bar {
   display: flex;
   align-items: center;

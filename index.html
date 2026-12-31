@@ -172,7 +172,7 @@
                   </div>
                   <div class="promise-item">
                     <span class="promise-icon">❄️</span>
-                    <span>Siteye Soğuk Teslim</span>
+                    <span>Soğuk Teslim</span>
                   </div>
                 </div>
                 <button type="button" class="kitchen-teaser-btn" data-nav="kitchen">
@@ -279,15 +279,19 @@
                     </div>
                   </div>
 
-                  <div class="field-group" style="margin-bottom:10px;">
-                    <label for="input-site-name" class="field-label">Site İsmi <span class="req-star">*</span></label>
-                    <input type="text" id="input-site-name" class="text-input" placeholder="Site seçin veya yazın..." required />
-                    <div id="quick-sites" class="quick-sites"></div>
+                  <div class="field-group" style="margin-bottom:12px;">
+                    <div class="delivery-point-label-row">
+                      <label id="delivery-point-label" class="field-label">Teslimat Noktası <span class="req-star">*</span></label>
+                      <span class="delivery-point-hint-pill">📍 Listeden seçiniz</span>
+                    </div>
+                    <input type="hidden" id="input-site-name" value="" />
+                    <div id="quick-sites" class="delivery-point-grid" role="radiogroup" aria-labelledby="delivery-point-label"></div>
+                    <p class="delivery-point-note">Şu an yalnızca listedeki Ankara teslimat noktalarına servis yapılmaktadır.</p>
                   </div>
 
                   <div class="field-group" style="margin-bottom:11px;">
-                    <label for="input-block-flat" class="field-label">Blok / Daire No</label>
-                    <input type="text" id="input-block-flat" class="text-input" placeholder="Örn. B Blok, Daire 8" />
+                    <label for="input-block-flat" class="field-label">Blok / Daire / Birim / Kat <span class="req-star">*</span></label>
+                    <input type="text" id="input-block-flat" class="text-input" placeholder="Örn. B Blok Daire 8 veya Fen İşleri 4. Kat" required />
                   </div>
                 </div>
 
@@ -436,7 +440,7 @@
               <div class="kitchen-step-box">
                 <span class="kitchen-step-emoji anim-bob-alt">❄️</span>
                 <strong>4. Soğuk Zincir Teslim</strong>
-                <span>Hijyenik 1 kg paketlerle sitenize kapıya ulaşır.</span>
+                <span>Hijyenik 1 kg paketlerle adresinize taze ulaşır.</span>
               </div>
             </div>
           </div>
@@ -522,19 +526,19 @@
           <div class="filter-pills" style="margin-bottom:14px;">
             <button type="button" class="filter-pill is-active" data-admin-subtab="orders">Canlı Siparişler</button>
             <button type="button" class="filter-pill" data-admin-subtab="customers">Müşteriler &amp; Cari Borç</button>
-            <button type="button" class="filter-pill" data-admin-subtab="settings">Fiyat, Site &amp; Gizli IBAN</button>
+            <button type="button" class="filter-pill" data-admin-subtab="settings">Fiyat, Nokta &amp; Gizli IBAN</button>
           </div>
 
           <!-- Sub-Tab 1: Orders -->
           <div id="admin-pane-orders">
             <div class="admin-filter-bar">
               <div id="admin-filter-pills" class="filter-pills"></div>
-              <input type="search" id="admin-search-input" class="text-input search-box" placeholder="Ad, telefon, site veya #kod ara..." />
+              <input type="search" id="admin-search-input" class="text-input search-box" placeholder="Ad, telefon, teslimat noktası veya #kod ara..." />
             </div>
             <div id="admin-orders-list" class="admin-orders-list"></div>
           </div>
 
-          <!-- Sub-Tab 2: Quick Sites, Price & Private IBAN Control -->
+          <!-- Sub-Tab 2: Delivery Points, Price & Private IBAN Control -->
           <div id="admin-pane-settings" class="hidden">
             <div class="admin-settings-box">
               <div>
@@ -549,14 +553,14 @@
               </div>
 
               <div>
-                <h3 style="margin:0 0 8px; font-size:1rem;">Hızlı Site Seçimi Menüsü</h3>
+                <h3 style="margin:0 0 8px; font-size:1rem;">Teslimat Noktaları Yönetimi</h3>
                 <p style="margin:0 0 8px; font-size:0.82rem; color:var(--ink-secondary);">
-                  Sipariş ekranında çıkan hızlı site butonlarını buradan ekleyip kaldırabilirsiniz.
+                  Müşteriler yalnızca bu listedeki teslimat noktalarından seçim yapabilir. Yeni site veya kurum ekleyip kaldırabilirsiniz.
                 </p>
                 <div id="admin-site-tag-list" class="site-tag-list"></div>
                 <div class="access-row">
-                  <input type="text" id="admin-new-site-input" class="text-input" placeholder="Yeni site adı (örn. Akadia Modern 2)" />
-                  <button type="button" id="admin-add-site-btn" class="btn-advance">+ Site Ekle</button>
+                  <input type="text" id="admin-new-site-input" class="text-input" placeholder="Yeni teslimat noktası (örn. Çankaya Belediyesi)" />
+                  <button type="button" id="admin-add-site-btn" class="btn-advance">+ Nokta Ekle</button>
                 </div>
               </div>
             </div>

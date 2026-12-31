@@ -136,6 +136,21 @@ service cloud.firestore {
       );
     }
 
+    function isValidDeliveryPoint(siteName) {
+      return (
+        !exists(/databases/$(database)/documents/config/shop)
+        && siteName in [
+          'Akadia Modern Sitesi',
+          'Ankara Büyükşehir Belediyesi',
+          'Merkez Ankara Sitesi',
+          'İller Bankası'
+        ]
+      ) || (
+        exists(/databases/$(database)/documents/config/shop)
+        && siteName in get(/databases/$(database)/documents/config/shop).data.quickSites
+      );
+    }
+
     function isValidOrder(orderCode, data) {
       return data.keys().hasAll([
           'code', 'ownerId', 'customerName', 'phone', 'siteName', 'blockFlat', 'note',
@@ -208,6 +223,8 @@ service cloud.firestore {
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
         && isValidOrder(orderCode, request.resource.data)
+        && isValidDeliveryPoint(request.resource.data.siteName)
+        && request.resource.data.blockFlat.size() >= 2
         && (!('paidAmount' in request.resource.data) || request.resource.data.paidAmount == 0)
         && request.resource.data.status == 'alindi'
         && request.resource.data.timeline.keys().hasOnly(['alindi'])

@@ -44,10 +44,10 @@ export const DEFAULT_SHOP_CONFIG = {
   pricePerKg: 950,
   shopOpen: true,
   quickSites: [
-    'Akadia Modern',
-    'Güneş Evleri Sitesi',
-    'Çınarlı Konaklar',
-    'Papatya Residence'
+    'Akadia Modern Sitesi',
+    'Ankara Büyükşehir Belediyesi',
+    'Merkez Ankara Sitesi',
+    'İller Bankası'
   ]
 };
 
@@ -88,8 +88,8 @@ export const ORDER_STAGES = [
     shortLabel: 'Sevkiyat / Yolda',
     progress: 86,
     etaText: 'Tahmini 5-10 dk',
-    headline: 'Sevkiyat aracımız sitenize doğru yola çıktı!',
-    speech: 'Dağıtım aracımız sitenize yaklaşıyor. Taze pişmemiş mantınız birazdan kapınızda olacak!',
+    headline: 'Sevkiyat aracımız adresinize doğru yola çıktı!',
+    speech: 'Dağıtım aracımız teslimat noktanıza yaklaşıyor. Taze pişmemiş mantınız birazdan elinizde olacak!',
     nextActionLabel: 'Teslim Edildi Yap'
   },
   {
