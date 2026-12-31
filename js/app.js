@@ -547,11 +547,16 @@ function renderHeader() {
   const chip = document.getElementById('header-shop-status');
   if (chip) {
     chip.classList.toggle('is-closed', !shopOpen);
-    chip.innerHTML = `<span class="status-dot"></span>${shopOpen ? 'Atölye Açık' : 'Kapalı'}`;
+    chip.innerHTML = `<span class="status-dot"></span><span class="status-label">${shopOpen ? 'Açık' : 'Kapalı'}</span>`;
+  }
+
+  const liveDot = document.getElementById('brand-live-dot');
+  if (liveDot) {
+    liveDot.classList.toggle('is-closed', !shopOpen);
   }
 
   const sub = document.getElementById('brand-price-sub');
-  if (sub) sub.textContent = `El açması pişmemiş mantı • ${fmtTry(pricePerKg)}/kg`;
+  if (sub) sub.textContent = `El Açması • ${fmtTry(pricePerKg)}/kg`;
 
   // Auto-reveal Admin nav ONLY when buraktonoz@gmail.com is signed in
   document.querySelectorAll('[data-admin-only-nav]').forEach((el) => {
@@ -559,22 +564,25 @@ function renderHeader() {
   });
   document.getElementById('mobile-bottom-nav')?.classList.toggle('is-admin-nav', isAuthAdmin);
 
-  // Header auth button
+  // App-style header account pill
   const authBtn = document.getElementById('header-auth-btn');
   if (authBtn) {
+    const userIconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>`;
+    const adminIconSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 7h7l-5.5 4.5 2 7-6.5-4.3L5.5 20.5l2-7L2 9h7l3-7z"/></svg>`;
+
+    authBtn.classList.remove('is-signed-in', 'is-admin');
     if (state.completingAuth && !state.authUser) {
-      authBtn.textContent = 'Giriş yapılıyor…';
-      authBtn.classList.remove('is-signed-in');
+      authBtn.innerHTML = `<span class="auth-btn-avatar" aria-hidden="true"><span class="auth-btn-spinner"></span></span><span class="auth-btn-text">Bağlanıyor…</span>`;
     } else if (!state.authUser) {
-      authBtn.textContent = 'Giriş Yap';
-      authBtn.classList.remove('is-signed-in');
+      authBtn.innerHTML = `<span class="auth-btn-avatar" aria-hidden="true">${userIconSvg}</span><span class="auth-btn-text">Giriş Yap</span>`;
     } else if (isAuthAdmin) {
-      authBtn.textContent = 'Yönetici ✓';
-      authBtn.classList.add('is-signed-in');
+      authBtn.classList.add('is-admin');
+      authBtn.innerHTML = `<span class="auth-btn-avatar" aria-hidden="true">${adminIconSvg}</span><span class="auth-btn-text">Yönetici</span>`;
     } else {
       const first = (state.customerProfile?.name || state.authUser.displayName || 'Hesabım').split(' ')[0];
-      authBtn.textContent = first;
+      const initial = esc(first.charAt(0).toLocaleUpperCase('tr-TR') || 'H');
       authBtn.classList.add('is-signed-in');
+      authBtn.innerHTML = `<span class="auth-btn-avatar" aria-hidden="true">${initial}</span><span class="auth-btn-text">${esc(first)}</span>`;
     }
   }
 

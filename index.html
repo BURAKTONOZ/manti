@@ -198,15 +198,37 @@
     </div>
   </div>
 
-  <!-- Header -->
+  <!-- Uygulama Üst Barı (Header) -->
   <header class="site-header">
+    <div class="header-accent-line" aria-hidden="true"></div>
     <div class="app-container header-inner">
       <button type="button" id="brand-logo-btn" class="brand-lockup" data-nav="order" aria-label="Hatçe Bacı Mantıları Ana Sayfa">
-        <img src="assets/hatce-baci.jpg" alt="Hatçe Bacı" class="brand-avatar" />
-        <div>
-          <p class="brand-title">Hatçe Bacı Mantıları</p>
-          <p id="brand-price-sub" class="brand-sub">El açması pişmemiş mantı • 950 ₺/kg</p>
-        </div>
+        <span class="brand-mascot-wrap">
+          <img src="assets/hatce-baci.jpg" alt="Hatçe Bacı" class="brand-avatar" />
+          <span id="brand-live-dot" class="brand-live-dot" aria-hidden="true"></span>
+          <span class="brand-mini-manti" aria-hidden="true">
+            <svg viewBox="0 0 36 30" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M4 19 C4 9 11 4 18 4 C25 4 32 9 32 19 C32 25 26 27 18 27 C10 27 4 25 4 19 Z" fill="#FFF3DC" stroke="#C79963" stroke-width="2.4"/>
+              <path d="M11 8 Q18 1 25 8" fill="#FBE5BE" stroke="#C79963" stroke-width="2" stroke-linecap="round"/>
+              <path d="M14 7 Q18 4 22 7" stroke="#C4452B" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="13.5" cy="17.5" r="1.7" fill="#2D1E17"/>
+              <circle cx="22.5" cy="17.5" r="1.7" fill="#2D1E17"/>
+              <path d="M15.5 21 Q18 23.2 20.5 21" stroke="#2D1E17" stroke-width="1.7" stroke-linecap="round" fill="none"/>
+            </svg>
+          </span>
+        </span>
+        <span class="brand-copy">
+          <span class="brand-title-row">
+            <span class="brand-title">Hatçe Bacı <span class="brand-title-accent">Mantıları</span></span>
+          </span>
+          <span class="brand-meta-row">
+            <span id="header-shop-status" class="brand-status-pill">
+              <span class="status-dot"></span><span class="status-label">Açık</span>
+            </span>
+            <span class="brand-meta-sep" aria-hidden="true">•</span>
+            <span id="brand-price-sub" class="brand-price-pill">El Açması • 950 ₺/kg</span>
+          </span>
+        </span>
       </button>
 
       <nav class="desktop-nav" aria-label="Ana menü">
@@ -223,11 +245,11 @@
       </nav>
 
       <div class="header-right">
-        <div id="header-shop-status" class="shop-status-chip">
-          <span class="status-dot"></span>Atölye Açık
-        </div>
-        <button type="button" id="header-auth-btn" class="header-auth-btn">
-          Giriş Yap
+        <button type="button" id="header-auth-btn" class="header-auth-btn" aria-label="Hesap ve Giriş">
+          <span class="auth-btn-avatar" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+          </span>
+          <span class="auth-btn-text">Giriş Yap</span>
         </button>
       </div>
     </div>
