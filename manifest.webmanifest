@@ -1,0 +1,23 @@
+{
+  "name": "Hatçe Bacı Mantıları — El Açması Ev Mantısı",
+  "short_name": "Hatçe Bacı",
+  "description": "Hatçe Bacı Mantıları — Ankara günlük taze, %100 dana kıymalı el açması pişmemiş ev mantısı online sipariş hattı.",
+  "lang": "tr-TR",
+  "start_url": "/manti/",
+  "scope": "/manti/",
+  "display": "standalone",
+  "background_color": "#FFFDF9",
+  "theme_color": "#C4452B",
+  "icons": [
+    {
+      "src": "assets/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/share-thumb.jpg",
+      "sizes": "400x400",
+      "type": "image/jpeg"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url>
+    <loc>https://buraktonoz.com/manti/</loc>
+    <lastmod>2026-12-31</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://buraktonoz.com/manti/assets/manti-table.jpg</image:loc>
+      <image:title>Hatçe Bacı Mantıları — El Açması Ev Mantısı</image:title>
+      <image:caption>Hatçe Bacı günlük taze el açması pişmemiş ev mantısı, sarımsaklı yoğurt ve tereyağlı sos ile sofranızda.</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://buraktonoz.com/manti/assets/hero-manti.jpg</image:loc>
+      <image:title>Hatçe Bacı Mantı — Tane Tane El Bükümü Pişmemiş Mantı</image:title>
+      <image:caption>Oklavayla incecik açılan, %100 dana kıymalı el bükümü ev mantısı.</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://buraktonoz.com/manti/assets/manti-dough.jpg</image:loc>
+      <image:title>Hatçe Bacı El Açması Hamur Hazırlığı</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://buraktonoz.com/manti/assets/manti-packs.jpg</image:loc>
+      <image:title>Hatçe Bacı Kiloluk Hijyenik Mantı Paketleri</image:title>
+    </image:image>
+  </url>
+</urlset>

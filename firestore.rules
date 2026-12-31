@@ -251,6 +251,90 @@ service cloud.firestore {
       allow delete: if isOwner(userId) || isAdmin();
     }
 
+    function isValidDateKey(val) {
+      return val is string && val.matches('^20[2-9][0-9]-[01][0-9]-[0-3][0-9]$');
+    }
+
+    function isValidSummaryCreate(data) {
+      return data.keys().hasAll(['totalViews', 'uniqueVisitors', 'mobileViews', 'desktopViews', 'updatedAt'])
+        && data.keys().hasOnly(['totalViews', 'uniqueVisitors', 'mobileViews', 'desktopViews', 'updatedAt'])
+        && data.totalViews == 1
+        && (data.uniqueVisitors == 0 || data.uniqueVisitors == 1)
+        && (data.mobileViews == 0 || data.mobileViews == 1)
+        && (data.desktopViews == 0 || data.desktopViews == 1)
+        && (data.mobileViews + data.desktopViews) == 1
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSummaryUpdate(data) {
+      return data.keys().hasAll(['totalViews', 'uniqueVisitors', 'mobileViews', 'desktopViews', 'updatedAt'])
+        && data.keys().hasOnly(['totalViews', 'uniqueVisitors', 'mobileViews', 'desktopViews', 'updatedAt'])
+        && data.totalViews is int && data.totalViews == resource.data.totalViews + 1
+        && data.uniqueVisitors is int && (data.uniqueVisitors == resource.data.uniqueVisitors || data.uniqueVisitors == resource.data.uniqueVisitors + 1)
+        && data.mobileViews is int && (data.mobileViews == resource.data.mobileViews || data.mobileViews == resource.data.mobileViews + 1)
+        && data.desktopViews is int && (data.desktopViews == resource.data.desktopViews || data.desktopViews == resource.data.desktopViews + 1)
+        && ((data.mobileViews - resource.data.mobileViews) + (data.desktopViews - resource.data.desktopViews)) == 1
+        && data.updatedAt == request.time;
+    }
+
+    function isValidDailyCreate(dateKey, data) {
+      return isValidDateKey(dateKey)
+        && data.keys().hasAll(['date', 'views', 'uniqueVisitors', 'mobileViews', 'desktopViews', 'updatedAt'])
+        && data.keys().hasOnly(['date', 'views', 'uniqueVisitors', 'mobileViews', 'desktopViews', 'updatedAt'])
+        && data.date == dateKey
+        && data.views == 1
+        && (data.uniqueVisitors == 0 || data.uniqueVisitors == 1)
+        && (data.mobileViews == 0 || data.mobileViews == 1)
+        && (data.desktopViews == 0 || data.desktopViews == 1)
+        && (data.mobileViews + data.desktopViews) == 1
+        && data.updatedAt == request.time;
+    }
+
+    function isValidDailyUpdate(dateKey, data) {
+      return isValidDateKey(dateKey)
+        && data.keys().hasAll(['date', 'views', 'uniqueVisitors', 'mobileViews', 'desktopViews', 'updatedAt'])
+        && data.keys().hasOnly(['date', 'views', 'uniqueVisitors', 'mobileViews', 'desktopViews', 'updatedAt'])
+        && data.date == dateKey && data.date == resource.data.date
+        && data.views is int && data.views == resource.data.views + 1
+        && data.uniqueVisitors is int && (data.uniqueVisitors == resource.data.uniqueVisitors || data.uniqueVisitors == resource.data.uniqueVisitors + 1)
+        && data.mobileViews is int && (data.mobileViews == resource.data.mobileViews || data.mobileViews == resource.data.mobileViews + 1)
+        && data.desktopViews is int && (data.desktopViews == resource.data.desktopViews || data.desktopViews == resource.data.desktopViews + 1)
+        && ((data.mobileViews - resource.data.mobileViews) + (data.desktopViews - resource.data.desktopViews)) == 1
+        && data.updatedAt == request.time;
+    }
+
+    function isValidVisitCreate(visitId, data) {
+      return visitId.matches('^V-[A-Z0-9]{10,20}$')
+        && data.keys().hasAll(['dateKey', 'device', 'source', 'isNewVisitor', 'isNewToday', 'createdAt'])
+        && data.keys().hasOnly(['dateKey', 'device', 'source', 'isNewVisitor', 'isNewToday', 'createdAt'])
+        && isValidDateKey(data.dateKey)
+        && (data.device == 'mobile' || data.device == 'desktop')
+        && data.source is string && data.source.size() >= 2 && data.source.size() <= 40
+        && data.isNewVisitor is bool
+        && data.isNewToday is bool
+        && data.createdAt == request.time;
+    }
+
+    match /analytics/summary {
+      allow read: if isAdmin();
+      allow create: if isValidSummaryCreate(request.resource.data);
+      allow update: if isValidSummaryUpdate(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /analytics_daily/{dateKey} {
+      allow read: if isAdmin();
+      allow create: if isValidDailyCreate(dateKey, request.resource.data);
+      allow update: if isValidDailyUpdate(dateKey, request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /analytics_visits/{visitId} {
+      allow read, delete: if isAdmin();
+      allow create: if isValidVisitCreate(visitId, request.resource.data);
+      allow update: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

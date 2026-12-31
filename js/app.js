@@ -1,5 +1,6 @@
 import {
   DEFAULT_ADMIN_PRIVATE_CONFIG,
+  DEFAULT_ANALYTICS_SUMMARY,
   DEFAULT_INGREDIENT_PRICES,
   DEFAULT_SHOP_CONFIG,
   MIGROS_INGREDIENTS_CATALOG,
@@ -15,13 +16,16 @@ import {
   getOrderPaidAmount,
   getOrderRemainingAmount,
   getOwnedOrderByCode,
+  getTurkeyDateKey,
   isAdminUser,
   normalizePhone,
+  recordSiteVisit,
   saveAdminPrivateConfig,
   saveIngredientsConfig,
   saveShopConfig,
   signOutUser,
   startGoogleRedirectSignIn,
+  subscribeAdminAnalytics,
   subscribeAdminPrivateConfig,
   subscribeAllCustomersForAdmin,
   subscribeAllOrdersForAdmin,
@@ -42,7 +46,9 @@ import {
 const LOCAL_KEYS = {
   LAST_CODE: 'hb_manti_last_order_code_v3',
   PROFILE_CACHE: 'hb_manti_profile_cache_v3',
-  PENDING_AUTH: 'hb_manti_pending_auth_v1'
+  PENDING_AUTH: 'hb_manti_pending_auth_v1',
+  VISITOR_ID: 'hb_manti_visitor_id_v1',
+  LAST_VISIT_DATE: 'hb_manti_last_visit_date_v1'
 };
 
 const KILO_PRESETS = [1, 2, 3, 4, 5];
@@ -132,6 +138,9 @@ const state = {
   // Admin state
   adminOrders: [],
   adminCustomers: [],
+  analyticsSummary: { ...DEFAULT_ANALYTICS_SUMMARY },
+  analyticsDaily: [],
+  analyticsVisits: [],
   adminFilter: 'all',
   adminSearch: '',
   adminSubTab: 'orders',
@@ -142,6 +151,8 @@ let unsubMyOrders = null;
 let unsubAdminOrders = null;
 let unsubAdminCustomers = null;
 let unsubAdminPrivate = null;
+let unsubAdminAnalytics = null;
+let visitRecordedThisLoad = false;
 let heroSliderTimer = null;
 let transitionSwapTimer = null;
 let transitionEndTimer = null;
@@ -1341,8 +1352,12 @@ function attachScopedListeners() {
     if (unsubAdminOrders) { unsubAdminOrders(); unsubAdminOrders = null; }
     if (unsubAdminCustomers) { unsubAdminCustomers(); unsubAdminCustomers = null; }
     if (unsubAdminPrivate) { unsubAdminPrivate(); unsubAdminPrivate = null; }
+    if (unsubAdminAnalytics) { unsubAdminAnalytics(); unsubAdminAnalytics = null; }
     state.adminOrders = [];
     state.adminCustomers = [];
+    state.analyticsSummary = { ...DEFAULT_ANALYTICS_SUMMARY };
+    state.analyticsDaily = [];
+    state.analyticsVisits = [];
     state.adminPrivateConfig = { ...DEFAULT_ADMIN_PRIVATE_CONFIG };
     if (state.activeView === 'admin') {
       switchView('order', { animate: false });
@@ -1380,6 +1395,300 @@ function attachScopedListeners() {
       renderAdminView();
     });
   }
+  if (!unsubAdminAnalytics) {
+    unsubAdminAnalytics = subscribeAdminAnalytics({
+      onSummary: (summary) => {
+        state.analyticsSummary = summary;
+        renderAdminView();
+      },
+      onDaily: (dailyList) => {
+        state.analyticsDaily = dailyList;
+        renderAdminView();
+      },
+      onVisits: (visitsList) => {
+        state.analyticsVisits = visitsList;
+        renderAdminView();
+      }
+    });
+  }
+}
+
+function detectTrafficSource() {
+  try {
+    const params = new URLSearchParams(window.location.search || '');
+    const utm = (params.get('utm_source') || '').trim().toLowerCase();
+    if (utm.includes('google')) return 'Google';
+    if (utm.includes('whatsapp') || utm === 'wa') return 'WhatsApp';
+    if (utm.includes('instagram') || utm === 'ig') return 'Instagram';
+    if (utm.includes('facebook') || utm === 'fb') return 'Facebook';
+
+    const ref = (document.referrer || '').trim();
+    if (!ref) return 'Doğrudan';
+    const host = new URL(ref).hostname.toLowerCase();
+    if (host.includes('google.')) return 'Google';
+    if (host.includes('whatsapp') || host.includes('wa.me')) return 'WhatsApp';
+    if (host.includes('instagram')) return 'Instagram';
+    if (host.includes('facebook') || host.includes('fb.com')) return 'Facebook';
+    if (host.includes('t.co') || host.includes('twitter') || host.includes('x.com')) return 'X / Twitter';
+    if (host.includes('youtube') || host.includes('youtu.be')) return 'YouTube';
+    if (host.includes('yandex')) return 'Yandex';
+    if (host.includes('bing')) return 'Bing';
+    if (host.includes('buraktonoz.com')) return 'Site İçi';
+    return host.replace(/^www\./, '').slice(0, 32) || 'Doğrudan';
+  } catch {
+    return 'Doğrudan';
+  }
+}
+
+function detectDeviceType() {
+  const ua = navigator.userAgent || '';
+  if (/Mobi|Android|iPhone|iPad|iPod/i.test(ua) || window.innerWidth <= 768) {
+    return 'mobile';
+  }
+  return 'desktop';
+}
+
+function trackVisitorHitOnce() {
+  if (visitRecordedThisLoad) return;
+  visitRecordedThisLoad = true;
+
+  // Skip local dev/verification servers and Admin's own signed-in visits
+  const host = (window.location.hostname || '').toLowerCase();
+  if (host === 'localhost' || host === '127.0.0.1' || host === '') return;
+  if (isAdminUser(state.authUser)) return;
+  if (/bot|crawl|spider|slurp|mediapartners/i.test(navigator.userAgent || '')) return;
+
+  try {
+    const lastTs = Number(window.sessionStorage?.getItem('hb_manti_last_hit_ts') || '0');
+    if (Date.now() - lastTs < 20000) return;
+    window.sessionStorage?.setItem('hb_manti_last_hit_ts', String(Date.now()));
+  } catch {}
+
+  const todayKey = getTurkeyDateKey();
+  const existingVisitorId = lsGet(LOCAL_KEYS.VISITOR_ID);
+  const lastVisitDate = lsGet(LOCAL_KEYS.LAST_VISIT_DATE);
+
+  const isNewVisitor = !existingVisitorId;
+  const isNewToday = lastVisitDate !== todayKey;
+
+  if (isNewVisitor) {
+    lsSet(LOCAL_KEYS.VISITOR_ID, `u_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
+  }
+  lsSet(LOCAL_KEYS.LAST_VISIT_DATE, todayKey);
+
+  recordSiteVisit({
+    isNewVisitor,
+    isNewToday,
+    device: detectDeviceType(),
+    source: detectTrafficSource()
+  });
+}
+
+function getSourceIcon(source) {
+  const s = String(source || '').toLowerCase();
+  if (s.includes('google')) return '🔍';
+  if (s.includes('whatsapp')) return '💬';
+  if (s.includes('instagram')) return '📸';
+  if (s.includes('facebook')) return '📘';
+  if (s.includes('youtube')) return '▶️';
+  if (s.includes('yandex') || s.includes('bing')) return '🌐';
+  return '🔗';
+}
+
+function renderAdminAnalyticsPane() {
+  const root = document.getElementById('admin-analytics-root');
+  const tabBadge = document.getElementById('admin-analytics-tab-badge');
+  const summary = state.analyticsSummary || DEFAULT_ANALYTICS_SUMMARY;
+  const dailyMap = new Map((state.analyticsDaily || []).map((d) => [d.date || d.id, d]));
+  const todayKey = getTurkeyDateKey();
+  const todayDoc = dailyMap.get(todayKey) || { views: 0, uniqueVisitors: 0, mobileViews: 0, desktopViews: 0 };
+
+  if (tabBadge) {
+    const countVal = Number(summary.totalViews) || 0;
+    tabBadge.textContent = countVal.toLocaleString('tr-TR');
+    tabBadge.classList.toggle('hidden', countVal === 0);
+  }
+
+  if (!root) return;
+
+  // Build exact last 7 days in chronological order (Turkey local dates)
+  const dayNames = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+  const last7 = [];
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const dt = new Date(Date.now() - offset * 86400000);
+    const key = getTurkeyDateKey(dt);
+    const rec = dailyMap.get(key) || { views: 0, uniqueVisitors: 0 };
+    const [yy, mm, dd] = key.split('-').map(Number);
+    const localDay = new Date(yy, mm - 1, dd);
+    last7.push({
+      key,
+      label: offset === 0 ? 'Bugün' : dayNames[localDay.getDay()],
+      shortDate: `${dd}.${String(mm).padStart(2, '0')}`,
+      views: Number(rec.views) || 0,
+      unique: Number(rec.uniqueVisitors) || 0,
+      isToday: offset === 0
+    });
+  }
+  const maxViews = Math.max(1, ...last7.map((d) => d.views));
+
+  // Device breakdown
+  const totalDev = (Number(summary.mobileViews) || 0) + (Number(summary.desktopViews) || 0);
+  const mobilePct = totalDev > 0 ? Math.round(((Number(summary.mobileViews) || 0) / totalDev) * 100) : 0;
+  const desktopPct = totalDev > 0 ? 100 - mobilePct : 0;
+
+  // Source breakdown from recent visits
+  const sourceCounts = new Map();
+  (state.analyticsVisits || []).forEach((v) => {
+    const src = v.source || 'Doğrudan';
+    sourceCounts.set(src, (sourceCounts.get(src) || 0) + 1);
+  });
+  const sortedSources = [...sourceCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const totalSrc = sortedSources.reduce((acc, [, c]) => acc + c, 0) || 1;
+
+  const recentRows = (state.analyticsVisits || []).slice(0, 25).map((v) => {
+    const ms = timestampToMillis(v.createdAt);
+    let timeText = v.dateKey || '';
+    if (ms) {
+      timeText = new Date(ms).toLocaleString('tr-TR', {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+    const devBadge = v.device === 'mobile' ? '📱 Mobil' : '💻 Masaüstü';
+    const typeBadge = v.isNewVisitor
+      ? '<span class="visit-type-pill is-new">✨ Yeni Ziyaretçi</span>'
+      : '<span class="visit-type-pill">🔄 Tekrar Gelen</span>';
+    const srcLabel = `${getSourceIcon(v.source)} ${esc(v.source || 'Doğrudan')}`;
+    return `
+      <div class="visit-log-row">
+        <div class="visit-log-left">
+          ${typeBadge}
+          <span class="visit-dev-pill">${devBadge}</span>
+          <span class="visit-src-pill">${srcLabel}</span>
+        </div>
+        <span class="visit-time">${esc(timeText)}</span>
+      </div>
+    `;
+  }).join('');
+
+  root.innerHTML = `
+    <div class="analytics-kpi-grid">
+      <div class="analytics-kpi-card is-highlight">
+        <span class="analytics-kpi-label">Bugün Giren Kişi</span>
+        <strong class="analytics-kpi-val">${(Number(todayDoc.uniqueVisitors) || 0).toLocaleString('tr-TR')}</strong>
+        <span class="analytics-kpi-sub">Tekil ziyaretçi (bugün)</span>
+      </div>
+      <div class="analytics-kpi-card">
+        <span class="analytics-kpi-label">Bugün Görüntülenme</span>
+        <strong class="analytics-kpi-val accent">${(Number(todayDoc.views) || 0).toLocaleString('tr-TR')}</strong>
+        <span class="analytics-kpi-sub">Sayfa açılışı (bugün)</span>
+      </div>
+      <div class="analytics-kpi-card">
+        <span class="analytics-kpi-label">Toplam Tekil Kişi</span>
+        <strong class="analytics-kpi-val sage">${(Number(summary.uniqueVisitors) || 0).toLocaleString('tr-TR')}</strong>
+        <span class="analytics-kpi-sub">Tüm zamanlar benzersiz</span>
+      </div>
+      <div class="analytics-kpi-card">
+        <span class="analytics-kpi-label">Toplam Görüntülenme</span>
+        <strong class="analytics-kpi-val">${(Number(summary.totalViews) || 0).toLocaleString('tr-TR')}</strong>
+        <span class="analytics-kpi-sub">Tüm zamanlar toplam</span>
+      </div>
+    </div>
+
+    <div class="surface-card analytics-chart-card">
+      <div class="card-title-row" style="margin-bottom:12px;">
+        <div>
+          <h3 style="margin:0; font-size:1rem;">Son 7 Gün Ziyaretçi &amp; Görüntülenme</h3>
+          <p style="margin:2px 0 0; font-size:0.78rem; color:var(--ink-secondary);">
+            Yönetici olarak kendi girişleriniz sayımı şişirmemek için otomatik hariç tutulur.
+          </p>
+        </div>
+        <span class="step-tag">Anlık Canlı</span>
+      </div>
+      <div class="analytics-bars-wrap">
+        ${last7.map((d) => {
+          const pct = Math.max(d.views > 0 ? 12 : 4, Math.round((d.views / maxViews) * 100));
+          return `
+            <div class="analytics-bar-col ${d.isToday ? 'is-today' : ''}">
+              <div class="analytics-bar-top-val">${d.views}</div>
+              <div class="analytics-bar-track">
+                <div class="analytics-bar-fill" style="height:${pct}%;" title="${d.key}: ${d.views} görüntülenme, ${d.unique} kişi"></div>
+              </div>
+              <div class="analytics-bar-day">${esc(d.label)}</div>
+              <div class="analytics-bar-sub">${d.unique} kişi</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+
+    <div class="analytics-split-grid">
+      <div class="surface-card">
+        <h3 style="margin:0 0 10px; font-size:0.98rem;">📱 Cihaz Dağılımı</h3>
+        ${totalDev > 0 ? `
+          <div class="device-bar-track">
+            <div class="device-bar-mobile" style="width:${mobilePct}%;"></div>
+            <div class="device-bar-desktop" style="width:${desktopPct}%;"></div>
+          </div>
+          <div class="device-legend-row">
+            <span><strong>📱 Mobil:</strong> %${mobilePct} (${(Number(summary.mobileViews) || 0).toLocaleString('tr-TR')})</span>
+            <span><strong>💻 Masaüstü:</strong> %${desktopPct} (${(Number(summary.desktopViews) || 0).toLocaleString('tr-TR')})</span>
+          </div>
+        ` : `<p style="margin:0; font-size:0.84rem; color:var(--ink-secondary);">İlk müşteri ziyaretinden sonra cihaz oranları burada canlı görünür.</p>`}
+      </div>
+
+      <div class="surface-card">
+        <h3 style="margin:0 0 10px; font-size:0.98rem;">🌐 Nereden Geldiler?</h3>
+        ${sortedSources.length ? `
+          <div class="source-list">
+            ${sortedSources.map(([src, cnt]) => {
+              const spct = Math.round((cnt / totalSrc) * 100);
+              return `
+                <div class="source-row">
+                  <span class="source-name">${getSourceIcon(src)} ${esc(src)}</span>
+                  <div class="source-bar-mini"><div style="width:${spct}%;"></div></div>
+                  <span class="source-val">${cnt}</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : `<p style="margin:0; font-size:0.84rem; color:var(--ink-secondary);">Google, WhatsApp ve doğrudan link kaynakları ziyaret geldikçe listelenir.</p>`}
+      </div>
+    </div>
+
+    <div class="surface-card" style="margin-top:14px;">
+      <div class="card-title-row" style="margin-bottom:10px;">
+        <h3 style="margin:0; font-size:0.98rem;">👀 Son Ziyaretler (Canlı Akış)</h3>
+        <span class="step-tag">Son 25 Giriş</span>
+      </div>
+      ${recentRows
+        ? `<div class="visit-log-list">${recentRows}</div>`
+        : `<p style="margin:0; font-size:0.84rem; color:var(--ink-secondary);">Henüz kayıtlı ziyaret yok. Sitenize başka bir telefondan veya gizli sekmeden girildiğinde anında buraya düşer!</p>`}
+    </div>
+
+    <div class="surface-card seo-status-card" style="margin-top:14px;">
+      <div class="card-title-row" style="margin-bottom:8px;">
+        <h3 style="margin:0; font-size:0.98rem;">🔎 Google SEO &amp; Arama Görünürlüğü</h3>
+        <span class="step-tag">Tam Hazır</span>
+      </div>
+      <div class="seo-pills-row">
+        <span class="seo-ok-pill">✓ JSON-LD (LocalBusiness + Product + FAQ)</span>
+        <span class="seo-ok-pill">✓ Sitemap XML</span>
+        <span class="seo-ok-pill">✓ Robots.txt</span>
+        <span class="seo-ok-pill">✓ Mobil &amp; Hız Uyumlu</span>
+      </div>
+      <p style="margin:8px 0 10px; font-size:0.8rem; color:var(--ink-secondary); line-height:1.45;">
+        Google’da <strong>“Hatçe Bacı”</strong> aramalarında en hızlı şekilde üst sıralara çıkmak için sitenizi kendi Google hesabınızla Search Console’a ve Google Haritalar’a bir kez eklemeniz büyük fark yaratır:
+      </p>
+      <div class="seo-links-row">
+        <a href="https://search.google.com/search-console" target="_blank" rel="noopener noreferrer" class="btn-secondary">Google Search Console ↗</a>
+        <a href="https://business.google.com/" target="_blank" rel="noopener noreferrer" class="btn-secondary">Google Haritalar / İşletme ↗</a>
+        <a href="https://buraktonoz.com/manti/sitemap.xml" target="_blank" rel="noopener noreferrer" class="btn-secondary">Sitemap.xml ↗</a>
+      </div>
+    </div>
+  `;
 }
 
 function renderAdminIbanPreview() {
@@ -1497,8 +1806,11 @@ function renderAdminView() {
     b.classList.toggle('is-active', b.dataset.adminSubtab === state.adminSubTab);
   });
   document.getElementById('admin-pane-orders')?.classList.toggle('hidden', state.adminSubTab !== 'orders');
+  document.getElementById('admin-pane-analytics')?.classList.toggle('hidden', state.adminSubTab !== 'analytics');
   document.getElementById('admin-pane-settings')?.classList.toggle('hidden', state.adminSubTab !== 'settings');
   document.getElementById('admin-pane-customers')?.classList.toggle('hidden', state.adminSubTab !== 'customers');
+
+  renderAdminAnalyticsPane();
 
   const priceInput = document.getElementById('admin-price-input');
   if (priceInput && document.activeElement !== priceInput) {
@@ -2492,6 +2804,7 @@ function boot() {
   renderAll();
   restartHeroSliderTimer();
   handleAuthBridgeReturn();
+  setTimeout(trackVisitorHitOnce, 1800);
 }
 
 if (document.readyState === 'loading') {

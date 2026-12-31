@@ -22,8 +22,10 @@ import {
   collection,
   query,
   where,
+  orderBy,
   limit,
   onSnapshot,
+  increment,
   serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 
@@ -786,3 +788,149 @@ export async function saveIngredientsConfig(pricesInput) {
     throw err;
   }
 }
+
+// ============================================================
+// Real-Time Site Visitor & Pageview Analytics (Admin-Only Read)
+// ============================================================
+
+export const DEFAULT_ANALYTICS_SUMMARY = {
+  totalViews: 0,
+  uniqueVisitors: 0,
+  mobileViews: 0,
+  desktopViews: 0,
+  updatedAt: null
+};
+
+export function getTurkeyDateKey(dateObj = new Date()) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Istanbul',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(dateObj);
+    const y = parts.find((p) => p.type === 'year')?.value;
+    const m = parts.find((p) => p.type === 'month')?.value;
+    const d = parts.find((p) => p.type === 'day')?.value;
+    if (y && m && d) return `${y}-${m}-${d}`;
+  } catch {}
+  return dateObj.toISOString().slice(0, 10);
+}
+
+function generateVisitId() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  const bytes = new Uint8Array(12);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+    for (let i = 0; i < bytes.length; i += 1) {
+      suffix += chars[bytes[i] % chars.length];
+    }
+  } else {
+    for (let i = 0; i < 12; i += 1) {
+      suffix += chars[Math.floor(Math.random() * chars.length)];
+    }
+  }
+  return `V-${suffix}`;
+}
+
+export async function recordSiteVisit({ isNewVisitor, isNewToday, device, source }) {
+  const dateKey = getTurkeyDateKey();
+  const safeDevice = device === 'mobile' ? 'mobile' : 'desktop';
+  const safeSource = String(source || 'Doğrudan').trim().slice(0, 40) || 'Doğrudan';
+  const isMobile = safeDevice === 'mobile';
+  const visitId = generateVisitId();
+
+  const batch = writeBatch(db);
+  batch.set(
+    doc(db, 'analytics', 'summary'),
+    {
+      totalViews: increment(1),
+      uniqueVisitors: increment(isNewVisitor ? 1 : 0),
+      mobileViews: increment(isMobile ? 1 : 0),
+      desktopViews: increment(isMobile ? 0 : 1),
+      updatedAt: serverTimestamp()
+    },
+    { merge: true }
+  );
+  batch.set(
+    doc(db, 'analytics_daily', dateKey),
+    {
+      date: dateKey,
+      views: increment(1),
+      uniqueVisitors: increment(isNewToday ? 1 : 0),
+      mobileViews: increment(isMobile ? 1 : 0),
+      desktopViews: increment(isMobile ? 0 : 1),
+      updatedAt: serverTimestamp()
+    },
+    { merge: true }
+  );
+  batch.set(doc(db, 'analytics_visits', visitId), {
+    dateKey,
+    device: safeDevice,
+    source: safeSource,
+    isNewVisitor: Boolean(isNewVisitor),
+    isNewToday: Boolean(isNewToday),
+    createdAt: serverTimestamp()
+  });
+
+  try {
+    await batch.commit();
+  } catch {
+    // Non-blocking: never interrupt shopper UI if offline or ad-blocked
+  }
+}
+
+export function subscribeAdminAnalytics({ onSummary, onDaily, onVisits, onError }) {
+  const unsubSummary = onSnapshot(
+    doc(db, 'analytics', 'summary'),
+    (snap) => {
+      if (snap.exists()) {
+        const d = snap.data();
+        onSummary({
+          totalViews: Number(d.totalViews) || 0,
+          uniqueVisitors: Number(d.uniqueVisitors) || 0,
+          mobileViews: Number(d.mobileViews) || 0,
+          desktopViews: Number(d.desktopViews) || 0,
+          updatedAt: d.updatedAt || null
+        });
+      } else {
+        onSummary({ ...DEFAULT_ANALYTICS_SUMMARY });
+      }
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+
+  const unsubDaily = onSnapshot(
+    query(collection(db, 'analytics_daily'), orderBy('date', 'desc'), limit(14)),
+    (snap) => {
+      const list = [];
+      snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+      onDaily(list);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+
+  const unsubVisits = onSnapshot(
+    query(collection(db, 'analytics_visits'), orderBy('createdAt', 'desc'), limit(40)),
+    (snap) => {
+      const list = [];
+      snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+      onVisits(list);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+
+  return () => {
+    unsubSummary();
+    unsubDaily();
+    unsubVisits();
+  };
+}
+
