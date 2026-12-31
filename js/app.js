@@ -145,6 +145,8 @@ let unsubAdminPrivate = null;
 let heroSliderTimer = null;
 let transitionSwapTimer = null;
 let transitionEndTimer = null;
+let splashCaptionTimer = null;
+let splashHideTimer = null;
 let celebrationTimer = null;
 let resolveShopConfigReady = null;
 const shopConfigReady = new Promise((resolve) => {
@@ -325,30 +327,89 @@ function prefersReducedMotion() {
   }
 }
 
-function playMantiTransition(caption, swapFn) {
-  const curtain = document.getElementById('manti-transition-curtain');
+const SPLASH_FOLLOWUP_CAPTIONS = [
+  'Taze mantılar tepsiye diziliyor...',
+  'Oklava hazır, hamurlar açılıyor...',
+  'Sarımsaklı yoğurt ve sos hazırlanıyor...',
+  'Hatçe Bacı mutfağı açılıyor...'
+];
+
+function setLoaderCaption(text, { smooth = false } = {}) {
   const capEl = document.getElementById('manti-transition-caption');
+  if (!capEl) return;
+  if (!smooth) {
+    capEl.classList.remove('is-swapping');
+    capEl.textContent = text;
+    return;
+  }
+  capEl.classList.add('is-swapping');
+  setTimeout(() => {
+    capEl.textContent = text;
+    capEl.classList.remove('is-swapping');
+  }, 160);
+}
+
+function dismissSplashImmediately() {
+  clearTimeout(splashCaptionTimer);
+  clearTimeout(splashHideTimer);
+  const curtain = document.getElementById('manti-transition-curtain');
+  if (curtain) {
+    curtain.classList.remove('is-active', 'is-splash');
+  }
+}
+
+function runInitialSplash() {
+  const curtain = document.getElementById('manti-transition-curtain');
+  if (!curtain) return;
+
+  const hash = window.location.hash || '';
+  const returningFromAuth = hash.includes('hb_auth=') || hash.includes('hb_auth_err=');
+
+  if (prefersReducedMotion() || returningFromAuth) {
+    dismissSplashImmediately();
+    return;
+  }
+
+  const splashDur = 1550;
+  curtain.style.setProperty('--loader-dur', `${splashDur}ms`);
+  setLoaderCaption('Lezzet yükleniyor...');
+
+  const followUp = SPLASH_FOLLOWUP_CAPTIONS[Math.floor(Math.random() * SPLASH_FOLLOWUP_CAPTIONS.length)];
+  splashCaptionTimer = setTimeout(() => {
+    setLoaderCaption(followUp, { smooth: true });
+  }, 720);
+
+  splashHideTimer = setTimeout(() => {
+    curtain.classList.remove('is-active', 'is-splash');
+  }, splashDur);
+}
+
+function playMantiTransition(caption, swapFn, { durationMs = 920 } = {}) {
+  const curtain = document.getElementById('manti-transition-curtain');
   if (!curtain || prefersReducedMotion()) {
     swapFn();
     return;
   }
 
+  clearTimeout(splashCaptionTimer);
+  clearTimeout(splashHideTimer);
   clearTimeout(transitionSwapTimer);
   clearTimeout(transitionEndTimer);
 
-  if (capEl) capEl.textContent = caption || 'Hatçe Bacı Atölyesi';
-  curtain.classList.remove('is-active');
-  // Force reflow so SVG hop animation replays cleanly on rapid transitions
+  curtain.style.setProperty('--loader-dur', `${durationMs}ms`);
+  setLoaderCaption(caption || 'Lezzet yükleniyor...');
+  curtain.classList.remove('is-active', 'is-splash');
+  // Force reflow so tray assembly & progress bar replay cleanly from 0%
   void curtain.offsetWidth;
   curtain.classList.add('is-active');
 
   transitionSwapTimer = setTimeout(() => {
     swapFn();
-  }, 175);
+  }, Math.round(durationMs * 0.45));
 
   transitionEndTimer = setTimeout(() => {
     curtain.classList.remove('is-active');
-  }, 430);
+  }, durationMs);
 }
 
 function playOrderCelebration(orderCode, onDone) {
@@ -425,12 +486,12 @@ function switchView(viewName, { animate = true } = {}) {
   }
 
   const captions = {
-    order: 'Mantı Vitrini Açılıyor…',
-    kitchen: 'Şeffaf Mutfak Açılıyor…',
-    track: 'Canlı Takip Açılıyor…',
-    admin: 'Yönetim Paneli Açılıyor…'
+    order: 'Lezzet ve taze mantılar hazırlanıyor...',
+    kitchen: 'Migros’tan günlük malzemeler geliyor...',
+    track: 'Canlı üretim bandı açılıyor...',
+    admin: 'Atölye kontrol masası açılıyor...'
   };
-  playMantiTransition(captions[target] || 'Hatçe Bacı Atölyesi', () => {
+  playMantiTransition(captions[target] || 'Lezzet yükleniyor...', () => {
     applyViewSwitch(target);
   });
 }
@@ -456,7 +517,9 @@ function setOrderStep(stepNum, { animate = true } = {}) {
     return;
   }
 
-  const caption = nextStep === 2 ? 'Teslimat Adımına Geçiliyor…' : 'Mantı Vitrinine Dönülüyor…';
+  const caption = nextStep === 2
+    ? 'Teslimat tepsisi hazırlanıyor...'
+    : 'Taze mantılar tepsiye diziliyor...';
   playMantiTransition(caption, doSwap);
 }
 
@@ -2378,6 +2441,7 @@ function initEvents() {
 }
 
 function boot() {
+  runInitialSplash();
   initMobileZoomGuard();
   loadLocalCache();
   initEvents();

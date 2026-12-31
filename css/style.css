@@ -1668,7 +1668,7 @@ button { cursor: pointer; }
 }
 
 /* ============================================================
-   Bouncing Mantı & Flour Wave Page Transition Curtain (~420ms)
+   Hatçe Bacı Tepsi Dolumu: İlk Açılış & Sayfa Geçiş Yükleyicisi
    ============================================================ */
 
 .manti-transition-curtain {
@@ -1679,80 +1679,267 @@ button { cursor: pointer; }
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 24px 18px;
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.16s ease, visibility 0.16s ease;
+  transition: opacity 0.28s ease, visibility 0.28s ease;
 }
 
 .manti-transition-curtain.is-active {
   opacity: 1;
   visibility: visible;
+  pointer-events: auto;
+}
+
+.manti-transition-curtain.is-splash {
+  transition: opacity 0.34s ease, visibility 0.34s ease;
 }
 
 .manti-transition-veil {
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 50% 45%, rgba(255, 251, 244, 0.95) 0%, rgba(250, 244, 236, 0.92) 70%, rgba(251, 233, 227, 0.88) 100%);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: radial-gradient(circle at 50% 42%, #FFFFFF 0%, #FFFDF9 58%, #FAF3EA 100%);
 }
 
 .manti-transition-hero {
   position: relative;
   z-index: 2;
+  width: 100%;
+  max-width: 340px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 18px;
 }
 
-.manti-hop-svg {
-  width: 96px;
-  height: 80px;
+.manti-tray-loader-svg {
+  width: 224px;
+  height: 146px;
+  overflow: visible;
+  filter: drop-shadow(0 6px 14px rgba(45, 30, 23, 0.05));
 }
 
-.manti-transition-curtain.is-active .manti-hop-body {
-  animation: mantiArcHop 0.42s cubic-bezier(0.34, 1.45, 0.64, 1) forwards;
+/* Choreographed Tray Assembly Animations */
+.manti-transition-curtain.is-active .tl-tray-base {
+  animation: tlTrayIn 0.34s cubic-bezier(0.22, 1.25, 0.36, 1) both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.manti-transition-curtain.is-active .tl-shadow {
+  animation: tlShadowIn 0.34s ease-out both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.manti-transition-curtain.is-active .tl-plate {
+  animation: tlDropIn 0.34s cubic-bezier(0.22, 1.32, 0.36, 1) 0.06s both;
   transform-box: fill-box;
   transform-origin: center bottom;
 }
 
-.manti-transition-curtain.is-active .manti-hop-shadow {
-  animation: mantiShadowPulse 0.42s ease-in-out forwards;
+.manti-transition-curtain.is-active .tl-yogurt-bowl {
+  animation: tlDropIn 0.36s cubic-bezier(0.22, 1.32, 0.36, 1) 0.12s both;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.manti-transition-curtain.is-active .tl-yogurt-fill {
+  animation: tlLiquidFill 0.46s cubic-bezier(0.25, 0.9, 0.35, 1) 0.22s both;
+}
+
+.manti-transition-curtain.is-active .tl-yogurt-top {
+  animation: tlPopScale 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) 0.56s both;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.manti-transition-curtain.is-active .tl-manti {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+.manti-transition-curtain.is-active .tl-manti-1 {
+  animation: tlMantiDrop 0.38s cubic-bezier(0.22, 1.36, 0.36, 1) 0.16s both;
+}
+.manti-transition-curtain.is-active .tl-manti-2 {
+  animation: tlMantiDrop 0.38s cubic-bezier(0.22, 1.36, 0.36, 1) 0.23s both;
+}
+.manti-transition-curtain.is-active .tl-manti-3 {
+  animation: tlMantiDrop 0.38s cubic-bezier(0.22, 1.36, 0.36, 1) 0.30s both;
+}
+.manti-transition-curtain.is-active .tl-manti-4 {
+  animation: tlMantiDrop 0.38s cubic-bezier(0.22, 1.36, 0.36, 1) 0.37s both;
+}
+.manti-transition-curtain.is-active .tl-manti-5 {
+  animation: tlHeroMantiDrop 0.48s cubic-bezier(0.22, 1.4, 0.36, 1) 0.45s both;
+}
+
+.manti-transition-curtain.is-active .tl-sauce-pot {
+  animation: tlDropIn 0.36s cubic-bezier(0.22, 1.32, 0.36, 1) 0.24s both;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.manti-transition-curtain.is-active .tl-sauce-fill {
+  animation: tlLiquidFill 0.44s cubic-bezier(0.25, 0.9, 0.35, 1) 0.36s both;
+}
+
+.manti-transition-curtain.is-active .tl-steam {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+.manti-transition-curtain.is-active .tl-steam-1 {
+  animation: tlSteamRise 1.15s ease-in-out 0.52s infinite both;
+}
+.manti-transition-curtain.is-active .tl-steam-2 {
+  animation: tlSteamRise 1.25s ease-in-out 0.64s infinite both;
+}
+.manti-transition-curtain.is-active .tl-steam-3 {
+  animation: tlSteamRise 1.1s ease-in-out 0.58s infinite both;
+}
+
+.manti-transition-curtain.is-active .tl-spark {
   transform-box: fill-box;
   transform-origin: center;
 }
+.manti-transition-curtain.is-active .tl-spark-1 {
+  animation: tlSparkle 0.9s ease-out 0.46s infinite both;
+}
+.manti-transition-curtain.is-active .tl-spark-2 {
+  animation: tlSparkle 0.95s ease-out 0.58s infinite both;
+}
+.manti-transition-curtain.is-active .tl-spark-3 {
+  animation: tlSparkle 1.0s ease-out 0.66s infinite both;
+}
 
-.manti-transition-curtain.is-active .flour-spark {
-  animation: flourSparkPop 0.42s ease-out forwards;
-  transform-box: fill-box;
-  transform-origin: center;
+/* Slim Progress Bar (McDonald's-inspired sleek track) */
+.manti-loader-progress-track {
+  width: min(82vw, 310px);
+  height: 4px;
+  border-radius: 999px;
+  background: #E8DFD4;
+  overflow: hidden;
+}
+
+.manti-loader-progress-bar {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2D1E17 0%, #C4452B 100%);
+}
+
+.manti-transition-curtain.is-active .manti-loader-progress-bar {
+  animation: tlProgressFill var(--loader-dur, 920ms) cubic-bezier(0.22, 0.72, 0.28, 1) forwards;
+}
+
+/* Floating White Speech-Bubble Card with Centered Pointer */
+.manti-loader-bubble {
+  position: relative;
+  width: min(84vw, 320px);
+  background: #FFFFFF;
+  border: 1px solid rgba(45, 30, 23, 0.06);
+  border-radius: 14px;
+  padding: 15px 18px;
+  text-align: center;
+  box-shadow: 0 10px 30px rgba(45, 30, 23, 0.09), 0 2px 8px rgba(45, 30, 23, 0.04);
+  margin-top: 2px;
+}
+
+.manti-loader-bubble::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  background: #FFFFFF;
+  border-top: 1px solid rgba(45, 30, 23, 0.06);
+  border-left: 1px solid rgba(45, 30, 23, 0.06);
+  transform: translateX(-50%) rotate(45deg);
+  border-top-left-radius: 3px;
+}
+
+.manti-transition-curtain.is-active .manti-loader-bubble {
+  animation: tlBubbleIn 0.34s cubic-bezier(0.22, 1.2, 0.36, 1) 0.06s both;
 }
 
 .manti-transition-caption {
-  font-family: var(--font-display);
-  font-size: 0.92rem;
+  display: inline-block;
+  font-family: var(--font-body);
+  font-size: 0.9rem;
   font-weight: 700;
-  color: var(--brand-primary);
-  letter-spacing: 0.01em;
+  color: var(--ink-primary);
+  letter-spacing: -0.005em;
+  transition: opacity 0.18s ease, transform 0.18s ease;
 }
 
-@keyframes mantiArcHop {
-  0% { transform: translateY(10px) scale(0.86, 1.12) rotate(-8deg); }
-  45% { transform: translateY(-20px) scale(1.06, 0.95) rotate(6deg); }
-  80% { transform: translateY(2px) scale(1.08, 0.9) rotate(-2deg); }
-  100% { transform: translateY(0) scale(1, 1) rotate(0deg); }
+.manti-transition-caption.is-swapping {
+  opacity: 0;
+  transform: translateY(4px);
 }
 
-@keyframes mantiShadowPulse {
-  0%, 100% { transform: scaleX(1); opacity: 0.16; }
-  45% { transform: scaleX(0.55); opacity: 0.08; }
+@keyframes tlTrayIn {
+  0% { opacity: 0; transform: translateY(14px) scaleX(0.84); }
+  100% { opacity: 1; transform: translateY(0) scaleX(1); }
 }
 
-@keyframes flourSparkPop {
-  0% { opacity: 0; transform: scale(0.3); }
-  50% { opacity: 1; transform: scale(1.25); }
-  100% { opacity: 0; transform: scale(0.7) translateY(-10px); }
+@keyframes tlShadowIn {
+  0% { opacity: 0; transform: scaleX(0.5); }
+  100% { opacity: 1; transform: scaleX(1); }
+}
+
+@keyframes tlDropIn {
+  0% { opacity: 0; transform: translateY(-22px) scale(0.84); }
+  72% { opacity: 1; transform: translateY(2px) scale(1.04, 0.95); }
+  100% { opacity: 1; transform: translateY(0) scale(1, 1); }
+}
+
+@keyframes tlMantiDrop {
+  0% { opacity: 0; transform: translateY(-30px) scale(0.72, 1.18); }
+  68% { opacity: 1; transform: translateY(3px) scale(1.12, 0.86); }
+  86% { opacity: 1; transform: translateY(-2px) scale(0.96, 1.04); }
+  100% { opacity: 1; transform: translateY(0) scale(1, 1); }
+}
+
+@keyframes tlHeroMantiDrop {
+  0% { opacity: 0; transform: translateY(-36px) scale(0.72, 1.2) rotate(-8deg); }
+  60% { opacity: 1; transform: translateY(3px) scale(1.12, 0.86) rotate(4deg); }
+  82% { opacity: 1; transform: translateY(-3px) scale(0.96, 1.05) rotate(-2deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1, 1) rotate(0deg); }
+}
+
+@keyframes tlLiquidFill {
+  0% { transform: translateY(34px); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes tlPopScale {
+  0% { opacity: 0; transform: scale(0.2); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes tlSteamRise {
+  0% { opacity: 0; transform: translateY(6px) scale(0.85); }
+  40% { opacity: 0.85; transform: translateY(-2px) scale(1); }
+  100% { opacity: 0; transform: translateY(-12px) scale(1.08); }
+}
+
+@keyframes tlSparkle {
+  0% { opacity: 0; transform: scale(0.35); }
+  45% { opacity: 1; transform: scale(1.18); }
+  100% { opacity: 0; transform: scale(0.6) translateY(-7px); }
+}
+
+@keyframes tlProgressFill {
+  0% { width: 4%; }
+  45% { width: 58%; }
+  85% { width: 92%; }
+  100% { width: 100%; }
+}
+
+@keyframes tlBubbleIn {
+  0% { opacity: 0; transform: translateY(10px) scale(0.97); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 /* ============================================================
