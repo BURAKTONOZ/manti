@@ -147,7 +147,7 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -316,33 +316,18 @@
 
   <!-- Uygulama Üst Barı (Header) -->
   <header class="site-header">
-    <div class="header-accent-line" aria-hidden="true"></div>
     <div class="app-container header-inner">
       <button type="button" id="brand-logo-btn" class="brand-lockup" data-nav="order" aria-label="Hatçe Bacı Mantıları Ana Sayfa">
         <span class="brand-mascot-wrap">
           <img src="assets/hatce-baci.jpg" alt="Hatçe Bacı" class="brand-avatar" />
           <span id="brand-live-dot" class="brand-live-dot" aria-hidden="true"></span>
-          <span class="brand-mini-manti" aria-hidden="true">
-            <svg viewBox="0 0 36 30" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M4 19 C4 9 11 4 18 4 C25 4 32 9 32 19 C32 25 26 27 18 27 C10 27 4 25 4 19 Z" fill="#FFF3DC" stroke="#C79963" stroke-width="2.4"/>
-              <path d="M11 8 Q18 1 25 8" fill="#FBE5BE" stroke="#C79963" stroke-width="2" stroke-linecap="round"/>
-              <path d="M14 7 Q18 4 22 7" stroke="#C4452B" stroke-width="2" stroke-linecap="round"/>
-              <circle cx="13.5" cy="17.5" r="1.7" fill="#2D1E17"/>
-              <circle cx="22.5" cy="17.5" r="1.7" fill="#2D1E17"/>
-              <path d="M15.5 21 Q18 23.2 20.5 21" stroke="#2D1E17" stroke-width="1.7" stroke-linecap="round" fill="none"/>
-            </svg>
-          </span>
         </span>
         <span class="brand-copy">
-          <span class="brand-title-row">
-            <span class="brand-title">Hatçe Bacı <span class="brand-title-accent">Mantıları</span></span>
-          </span>
+          <span class="brand-title">Hatçe Bacı <span class="brand-title-accent">Mantıları</span></span>
           <span class="brand-meta-row">
-            <span id="header-shop-status" class="brand-status-pill">
-              <span class="status-dot"></span><span class="status-label">Açık</span>
-            </span>
-            <span class="brand-meta-sep" aria-hidden="true">•</span>
-            <span id="brand-price-sub" class="brand-price-pill">El Açması • 950 ₺/kg</span>
+            <span id="header-shop-status" class="brand-status-text">Açık</span>
+            <span aria-hidden="true">·</span>
+            <span>Ankara</span>
           </span>
         </span>
       </button>
@@ -363,7 +348,7 @@
       <div class="header-right">
         <button type="button" id="header-auth-btn" class="header-auth-btn" aria-label="Hesap ve Giriş">
           <span class="auth-btn-avatar" aria-hidden="true">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
           </span>
           <span class="auth-btn-text">Giriş Yap</span>
         </button>
@@ -379,17 +364,10 @@
            ==================================================== -->
       <section class="view-panel is-active" data-view="order" id="view-order">
 
-        <!-- Akıllı Canlı Mantı Atölyesi: Aktif sipariş varsa son siparişin canlı aşaması, yoksa tüm üretim bandı -->
-        <div class="workshop-preview-card" id="home-workshop-card">
-          <div class="workshop-preview-head" id="home-workshop-head">
-            <h1 class="workshop-preview-title">Hatçe Bacı Mantıları — Canlı Mantı Atölyesi</h1>
-          </div>
-          <div id="workshop-preview-stage" class="factory-stage-frame"></div>
-          <div id="home-active-order-bar" class="home-active-order-bar hidden"></div>
-        </div>
+        <div id="home-active-top-slot"></div>
 
         <div id="shop-closed-banner" class="closed-banner hidden">
-          Hatçe Bacı Mantı Atölyesi şu an geçici olarak siparişe kapalıdır. Çok yakında yeniden açılacağız!
+          Hatçe Bacı Mantı Atölyesi şu an geçici olarak siparişe kapalıdır.
         </div>
 
         <!-- Minimal 2-Adımlı İlerleme Çubuğu -->
@@ -407,31 +385,22 @@
 
         <form id="order-form" novalidate>
 
-          <!-- ADIM 1: MANTI VİTRİNİ & KİLO SEÇİMİ (Sade, İştah Açıcı, Formsuz) -->
+          <!-- ADIM 1: MANTI VİTRİNİ & KİLO SEÇİMİ -->
           <div id="order-step-1" class="order-step-pane is-active">
             <div class="showcase-grid">
 
-              <!-- Mantı Vitrin Kartı (4'lü İştah Açıcı Otomatik Slayt) -->
+              <!-- Mantı Vitrin Kartı (Temiz Fotoğraf & Sade Ürün Bilgisi) -->
               <div class="manti-hero-card">
-                <div class="manti-hero-media" id="hero-slider-media" role="region" aria-label="Mantı vitrini fotoğraf galerisi">
+                <div class="manti-hero-media" id="hero-slider-media" role="region" aria-label="Mantı fotoğraf galerisi">
                   <div class="manti-hero-slides" id="hero-slides-track">
                     <img src="assets/manti-table.jpg" alt="Yoğurtlu ve tereyağlı pul biberli ev mantısı sofrası" class="hero-slide is-active" data-slide-idx="0" />
                     <img src="assets/manti-dough.jpg" alt="Unlu tezgahta oklavayla el açması mantı hazırlığı" class="hero-slide" data-slide-idx="1" loading="lazy" />
                     <img src="assets/hero-manti.jpg" alt="Tane tane el bükümü taze çiğ ev mantısı" class="hero-slide" data-slide-idx="2" loading="lazy" />
                     <img src="assets/manti-packs.jpg" alt="Kiloluk hijyenik paketlerde taze pişmemiş mantı" class="hero-slide" data-slide-idx="3" loading="lazy" />
                   </div>
-                  <div class="manti-hero-badges">
-                    <span class="hero-pill-fresh">✦ Günlük Taze • Pişmemiş</span>
-                    <span id="raw-unit-price-badge" class="hero-pill-price">950 ₺ / kg</span>
-                  </div>
                   <div class="manti-hero-scrim">
                     <div class="hero-scrim-row">
-                      <div>
-                        <h2 id="hero-slide-heading" class="manti-hero-heading">Piştiğinde Sofranızda Böyle!</h2>
-                        <p id="hero-price-caption" class="manti-hero-desc">
-                          Günlük taze pişmemiş teslim • Evde 10 dakikada sıcacık sofra
-                        </p>
-                      </div>
+                      <span id="hero-slide-tag" class="hero-slide-tag">Sofranızda 10 dakikada hazır</span>
                       <div id="hero-slider-dots" class="hero-slider-dots" role="tablist" aria-label="Galeri slaytları">
                         <button type="button" class="hero-dot is-active" data-hero-dot="0" aria-label="Sofrada mantı"></button>
                         <button type="button" class="hero-dot" data-hero-dot="1" aria-label="Hamur açma"></button>
@@ -441,49 +410,71 @@
                     </div>
                   </div>
                 </div>
-                <div class="promise-strip">
-                  <div class="promise-item">
-                    <span class="promise-icon">🥟</span>
-                    <span>El Açması Çiğ</span>
+
+                <div class="manti-hero-body">
+                  <div class="manti-hero-head-row">
+                    <div>
+                      <h1 id="hero-slide-heading" class="manti-hero-heading">El Açması Pişmemiş Ev Mantısı</h1>
+                      <p id="hero-price-caption" class="manti-hero-desc">
+                        Günlük taze hazırlanır, soğuk zincirle adresinize teslim edilir.
+                      </p>
+                    </div>
+                    <span id="raw-unit-price-badge" class="hero-unit-price">950 ₺ / kg</span>
                   </div>
-                  <div class="promise-item">
-                    <span class="promise-icon">🥩</span>
-                    <span>%100 Dana Kıyma</span>
-                  </div>
-                  <div class="promise-item">
-                    <span class="promise-icon">❄️</span>
-                    <span>Soğuk Teslim</span>
+
+                  <div class="promise-strip">
+                    <div class="promise-item">
+                      <span class="promise-icon" aria-hidden="true">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                      </span>
+                      <span>El Açması Çiğ</span>
+                    </div>
+                    <div class="promise-item">
+                      <span class="promise-icon" aria-hidden="true">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>
+                      </span>
+                      <span>%100 Dana Kıyma</span>
+                    </div>
+                    <div class="promise-item">
+                      <span class="promise-icon" aria-hidden="true">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93 4.93 19.07"/></svg>
+                      </span>
+                      <span>Soğuk Teslim</span>
+                    </div>
                   </div>
                 </div>
+
                 <button type="button" class="kitchen-teaser-btn" data-nav="kitchen">
                   <span class="kitchen-teaser-left">
-                    <span class="kitchen-teaser-icon" aria-hidden="true">🧺</span>
+                    <span class="kitchen-teaser-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                    </span>
                     <span>
-                      <strong>Ne Yediğinizi Bilin!</strong>
-                      <small>Migros’tan günlük malzemelerimiz &amp; güncel fiyatlar</small>
+                      <strong>Kullandığımız Malzemeler</strong>
+                      <small>Migros’tan günlük alım ve güncel raf fiyatları</small>
                     </span>
                   </span>
                   <span class="kitchen-teaser-arrow" aria-hidden="true">→</span>
                 </button>
               </div>
 
-              <!-- Canlı Kilo & Mantı Bohçası Seçici -->
+              <!-- Kilo & Mantı Bohçası Seçici -->
               <div class="surface-card kilo-showcase-card">
                 <div class="card-title-row" style="margin-bottom:10px;">
                   <h2 class="section-title">Kaç Kilo İstersiniz?</h2>
-                  <span id="serving-hint" class="step-tag">≈ 3-4 kişilik</span>
+                  <span id="serving-hint" class="step-tag">3–4 kişilik</span>
                 </div>
 
                 <!-- Canlı Mantı Tepsisi / Bohça Animasyonu -->
                 <div class="manti-tray-box" aria-live="polite">
                   <div id="manti-tray-visual" class="manti-tray-visual"></div>
-                  <p id="manti-tray-mood" class="manti-tray-mood">Sıcacık akşam yemeği için ideal</p>
+                  <p id="manti-tray-mood" class="manti-tray-mood">Akşam sofrası için ideal porsiyon</p>
                 </div>
 
                 <div id="weight-presets" class="weight-presets"></div>
 
                 <div class="weight-stepper-bar" style="margin-bottom:14px;">
-                  <span style="font-size:0.83rem; font-weight:700; color:var(--ink-secondary);">Kilo Artır / Azalt</span>
+                  <span style="font-size:0.82rem; font-weight:600; color:var(--ink-secondary);">Kilo Artır / Azalt</span>
                   <div class="stepper-controls">
                     <button type="button" id="weight-minus-btn" class="stepper-btn" aria-label="1 kilo azalt">−</button>
                     <span id="stepper-value" class="stepper-value">1 kg</span>
@@ -494,7 +485,7 @@
                 <div class="order-summary-bar" style="margin-bottom:12px;">
                   <div>
                     <span class="summary-label">Seçilen Mantı</span>
-                    <span id="step1-summary-detail" class="summary-detail">1 kg × 950 ₺ • El Açması Pişmemiş</span>
+                    <span id="step1-summary-detail" class="summary-detail">1 kg × 950 ₺ · El Açması Pişmemiş</span>
                   </div>
                   <span id="step1-summary-total" class="summary-total">950 ₺</span>
                 </div>
@@ -504,14 +495,14 @@
                 </button>
 
                 <p id="step1-saved-hint" class="step1-saved-hint hidden">
-                  ✨ Kayıtlı adresiniz hazır — sonraki adımda tek dokunuşla onaylayabilirsiniz!
+                  Kayıtlı adresiniz hazır, sonraki adımda tek dokunuşla onaylayabilirsiniz.
                 </p>
               </div>
 
             </div>
           </div>
 
-          <!-- ADIM 2: AKILLI TESLİMAT & ONAY (Hafızadan Otomatik veya Sade Form) -->
+          <!-- ADIM 2: AKILLI TESLİMAT & ONAY -->
           <div id="order-step-2" class="order-step-pane">
             <div class="checkout-shell">
 
@@ -532,7 +523,7 @@
                   <span class="step-tag">Son Adım</span>
                 </div>
 
-                <!-- Kayıtlı Müşteri Hızlı Adres Kartı (İlk siparişten sonra otomatik gelir) -->
+                <!-- Kayıtlı Müşteri Hızlı Adres Kartı -->
                 <div id="saved-address-card" class="saved-address-card hidden">
                   <div class="saved-address-top">
                     <span class="saved-address-badge">✓ Kayıtlı Bilgileriniz</span>
@@ -542,7 +533,7 @@
                   <div id="saved-address-lines" class="saved-address-lines"></div>
                 </div>
 
-                <!-- Tam Teslimat Formu (İlk siparişte veya Düzenle'ye basınca açılır) -->
+                <!-- Tam Teslimat Formu -->
                 <div id="delivery-fields-wrap">
                   <div id="saved-back-row" class="saved-back-row hidden">
                     <button type="button" id="cancel-edit-address-btn" class="btn-link-edit">← Kayıtlı Özete Dön</button>
@@ -562,7 +553,7 @@
                   <div class="field-group" style="margin-bottom:12px;">
                     <div class="delivery-point-label-row">
                       <label id="delivery-point-label" class="field-label">Teslimat Noktası <span class="req-star">*</span></label>
-                      <span class="delivery-point-hint-pill">📍 Listeden seçiniz</span>
+                      <span class="delivery-point-hint-pill">Listeden seçiniz</span>
                     </div>
                     <input type="hidden" id="input-site-name" value="" />
                     <div id="quick-sites" class="delivery-point-grid" role="radiogroup" aria-labelledby="delivery-point-label"></div>
@@ -575,7 +566,7 @@
                   </div>
                 </div>
 
-                <!-- Sipariş Notu (Her iki modda da kolayca eklenebilir) -->
+                <!-- Sipariş Notu -->
                 <div class="field-group" style="margin-bottom:16px;">
                   <label for="input-note" class="field-label">Sipariş Notu (İsteğe Bağlı)</label>
                   <input type="text" id="input-note" class="text-input" placeholder="Örn. Zile basmadan kapıya bırakabilirsiniz..." />
@@ -584,7 +575,7 @@
                 <div class="order-summary-bar">
                   <div>
                     <span class="summary-label">Ödenecek Tutar</span>
-                    <span id="summary-detail" class="summary-detail">1 kg × 950 ₺ • El Açması Pişmemiş Ev Mantısı</span>
+                    <span id="summary-detail" class="summary-detail">1 kg × 950 ₺ · El Açması Pişmemiş Ev Mantısı</span>
                   </div>
                   <span id="summary-total" class="summary-total">950 ₺</span>
                 </div>
@@ -598,6 +589,17 @@
           </div>
 
         </form>
+
+        <!-- Canlı Mantı Atölyesi (Ürün vitrininin altında; aktif sipariş varsa otomatik yukarı taşınır) -->
+        <div id="home-workshop-bottom-slot">
+          <div class="workshop-preview-card" id="home-workshop-card">
+            <div class="workshop-preview-head" id="home-workshop-head">
+              <h2 class="workshop-preview-title">Hatçe Bacı Canlı Mantı Atölyesi</h2>
+            </div>
+            <div id="workshop-preview-stage" class="factory-stage-frame"></div>
+            <div id="home-active-order-bar" class="home-active-order-bar hidden"></div>
+          </div>
+        </div>
       </section>
 
       <!-- ====================================================
@@ -667,17 +669,17 @@
 
             <div class="kitchen-hero-copy">
               <div class="kitchen-hero-pills">
-                <span class="kitchen-trust-pill">✓ %100 Şeffaf Üretim</span>
+                <span class="kitchen-trust-pill">Şeffaf Üretim</span>
                 <span id="kitchen-updated-badge" class="kitchen-date-pill">Güncel Migros Fiyatları</span>
               </div>
-              <h1 class="kitchen-hero-title">Ne Yediğinizi Bilin!</h1>
+              <h2 class="kitchen-hero-title">Şeffaf Mutfak</h2>
               <p class="kitchen-hero-lead">
-                Ürünlerimizin tamamı <strong>Migros’tan günlük olarak</strong> alınarak yapılmaktadır.
-                Organik yumurtasından %100 dana kıymasına kadar kendi soframıza koymadığımız hiçbir malzemeyi sizin sofranıza koymuyoruz.
+                Ürünlerimizin tamamı <strong>Migros’tan günlük olarak</strong> alınarak hazırlanmaktadır.
+                Organik yumurtasından %100 dana kıymasına kadar kendi soframıza koymadığımız hiçbir malzemeyi kullanmıyoruz.
               </p>
               <div class="kitchen-hero-actions">
                 <a href="https://www.migros.com.tr/" target="_blank" rel="noopener noreferrer" class="btn-migros-store">
-                  🛒 Migros Sanal Market’e Git ↗
+                  Migros Sanal Market’e Git ↗
                 </a>
                 <button type="button" class="btn-secondary" data-nav="order">
                   ← Siparişe Dön
@@ -695,30 +697,38 @@
             <div id="kitchen-ingredients-grid" class="kitchen-ingredients-grid"></div>
           </div>
 
-          <!-- Animasyonlu 4 Adımda Şeffaf Üretim Şeridi -->
+          <!-- 4 Adımda Şeffaf Üretim Şeridi -->
           <div class="surface-card">
             <div class="card-title-row" style="margin-bottom:12px;">
-              <h2 class="section-title" style="font-size:1.12rem;">4 Adımda Şeffaf Üretimimiz</h2>
+              <h2 class="section-title" style="font-size:1.12rem;">4 Adımda Üretim Sürecimiz</h2>
               <span class="step-tag">Günlük Taze</span>
             </div>
             <div class="kitchen-steps-strip">
               <div class="kitchen-step-box">
-                <span class="kitchen-step-emoji anim-bob">🛒</span>
+                <span class="kitchen-step-emoji" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+                </span>
                 <strong>1. Migros’tan Günlük Alım</strong>
                 <span>Her gün taze kıyma ve organik yumurta seçilir.</span>
               </div>
               <div class="kitchen-step-box">
-                <span class="kitchen-step-emoji anim-bob-alt">🥣</span>
+                <span class="kitchen-step-emoji" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11h16a1 1 0 0 1 1 1v.5c0 4.5-3.6 8.5-9 8.5s-9-4-9-8.5V12a1 1 0 0 1 1-1Z"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                </span>
                 <strong>2. Organik Yumurtalı Hamur</strong>
                 <span>Söke un ve Orvital organik yumurtayla yoğrulur.</span>
               </div>
               <div class="kitchen-step-box">
-                <span class="kitchen-step-emoji anim-bob">👐</span>
+                <span class="kitchen-step-emoji" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                </span>
                 <strong>3. Tek Tek El Bükümü</strong>
                 <span>Makine değmeden, yüzlerce mantı anne eliyle bükülür.</span>
               </div>
               <div class="kitchen-step-box">
-                <span class="kitchen-step-emoji anim-bob-alt">❄️</span>
+                <span class="kitchen-step-emoji" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93 4.93 19.07"/></svg>
+                </span>
                 <strong>4. Soğuk Zincir Teslim</strong>
                 <span>Hijyenik 1 kg paketlerle adresinize taze ulaşır.</span>
               </div>
@@ -728,13 +738,13 @@
           <!-- Alt Sipariş Çağrısı -->
           <div class="kitchen-bottom-cta">
             <div>
-              <strong>İçiniz rahat, sofranız bereketli olsun!</strong>
+              <strong>İçiniz rahat, sofranız bereketli olsun.</strong>
               <p style="margin:3px 0 0; font-size:0.84rem; color:var(--ink-secondary);">
-                Günlük taze, katkısız el açması pişmemiş ev mantımızı hemen deneyin.
+                Günlük taze, katkısız el açması pişmemiş ev mantımızı deneyin.
               </p>
             </div>
             <button type="button" class="btn-primary" data-nav="order" style="width:auto; padding:12px 22px;">
-              ← Mantını Seç &amp; Sipariş Ver
+              ← Mantını Seç
             </button>
           </div>
 
@@ -806,7 +816,7 @@
           <div class="filter-pills" style="margin-bottom:14px;">
             <button type="button" class="filter-pill is-active" data-admin-subtab="orders">Canlı Siparişler</button>
             <button type="button" class="filter-pill" data-admin-subtab="analytics">
-              📊 Ziyaretçiler
+              Ziyaretçiler
               <span id="admin-analytics-tab-badge" class="admin-mini-count hidden">0</span>
             </button>
             <button type="button" class="filter-pill" data-admin-subtab="customers">Müşteriler &amp; Cari Borç</button>
@@ -857,7 +867,7 @@
             <!-- Gizli IBAN & Ödeme Mesajı Ayarları (Sadece Yönetici Erişebilir) -->
             <div class="admin-iban-card">
               <div class="card-title-row" style="margin-bottom:8px;">
-                <h3 style="margin:0; font-size:1.02rem;">🔒 Gizli IBAN &amp; Ödeme Mesajı Ayarları</h3>
+                <h3 style="margin:0; font-size:1.02rem;">Gizli IBAN &amp; Ödeme Mesajı Ayarları</h3>
                 <span class="step-tag">Sadece Yönetici</span>
               </div>
               <p style="margin:0 0 12px; font-size:0.82rem; color:var(--ink-secondary);">
@@ -889,11 +899,11 @@
             <!-- Migros Malzeme Raf Fiyatları (Şeffaf Mutfak Kontrolü) -->
             <div class="admin-ingredients-card">
               <div class="card-title-row" style="margin-bottom:8px;">
-                <h3 style="margin:0; font-size:1.02rem;">🛒 Migros Malzeme Fiyatları (Şeffaf Mutfak)</h3>
-                <span class="step-tag">Müşteriye Anında Yansır</span>
+                <h3 style="margin:0; font-size:1.02rem;">Migros Malzeme Fiyatları</h3>
+                <span class="step-tag">Şeffaf Mutfak</span>
               </div>
               <p style="margin:0 0 12px; font-size:0.82rem; color:var(--ink-secondary);">
-                Migros raf fiyatları değiştikçe buradan 5 saniyede güncelleyebilirsiniz; güncelleme tarihi otomatik yenilenir.
+                Migros raf fiyatları değiştikçe buradan güncelleyebilirsiniz; güncelleme tarihi otomatik yenilenir.
               </p>
               <div id="admin-ingredients-editor" class="admin-ingredients-editor"></div>
               <button type="button" id="admin-save-ingredients-btn" class="btn-advance" style="margin-top:12px;">
@@ -922,7 +932,7 @@
       <footer class="seo-footer" aria-label="Hatçe Bacı Mantıları Hakkında">
         <details class="seo-footer-details">
           <summary class="seo-footer-summary">
-            <span>🥟 <strong>Hatçe Bacı Mantıları</strong> — Hakkımızda &amp; Sık Sorulanlar</span>
+            <span><strong>Hatçe Bacı Mantıları</strong> — Hakkımızda &amp; Sık Sorulanlar</span>
             <span class="seo-footer-chevron" aria-hidden="true">▾</span>
           </summary>
           <div class="seo-footer-body">

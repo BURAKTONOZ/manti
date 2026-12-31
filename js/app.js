@@ -55,20 +55,20 @@ const KILO_PRESETS = [1, 2, 3, 4, 5];
 
 const HERO_SLIDES = [
   {
-    heading: 'Piştiğinde Sofranızda Böyle!',
-    desc: (price) => `Günlük taze pişmemiş teslim • Evde 10 dakikada sıcacık sofra (${fmtTry(price)}/kg)`
+    tag: 'Sofranızda 10 dakikada hazır',
+    desc: 'Günlük taze hazırlanır, soğuk zincirle adresinize teslim edilir.'
   },
   {
-    heading: 'İncecik El Açması Hamur',
-    desc: () => 'Oklavayla elde açılır, %100 dana kıymayla tek tek bükülür'
+    tag: 'Oklavayla incecik el açması hamur',
+    desc: 'Söke unu ve organik yumurtayla yoğrulur, %100 dana kıymayla bükülür.'
   },
   {
-    heading: 'Tane Tane Çiğ Ev Mantısı',
-    desc: (price) => `Pişirmeye hazır, günlük taze üretim • ${fmtTry(price)} / kg`
+    tag: 'Tane tane el bükümü çiğ mantı',
+    desc: 'Katkısız, koruyucusuz günlük üretim — pişirmeye hazır teslim.'
   },
   {
-    heading: 'Kiloluk Hijyenik Paketler',
-    desc: () => 'Tam gramajında tartılıp soğuk zincirle sitenize ulaşır'
+    tag: 'Hijyenik 1 kg soğuk paketler',
+    desc: 'Tam gramajında tartılıp soğuk muhafaza ile teslimat noktanıza ulaşır.'
   }
 ];
 
@@ -275,7 +275,10 @@ function isInstitutionPoint(name) {
 }
 
 function getDeliveryPointIcon(name) {
-  return isInstitutionPoint(name) ? '🏛️' : '🏠';
+  if (isInstitutionPoint(name)) {
+    return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V9"/><path d="M9 21V9"/><path d="M15 21V9"/><path d="M19 21V9"/><path d="M2 9h20L12 3 2 9z"/></svg>`;
+  }
+  return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7"/><path d="M5 10v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V10"/><path d="M9 21v-6h6v6"/></svg>`;
 }
 
 function getDeliveryDetailPlaceholder(pointName) {
@@ -552,22 +555,19 @@ function getLatestActiveOrderForHome() {
 // ============================================================
 
 function renderHeader() {
-  const { shopOpen, pricePerKg } = state.shopConfig;
+  const { shopOpen } = state.shopConfig;
   const isAuthAdmin = isAdminUser(state.authUser);
 
   const chip = document.getElementById('header-shop-status');
   if (chip) {
     chip.classList.toggle('is-closed', !shopOpen);
-    chip.innerHTML = `<span class="status-dot"></span><span class="status-label">${shopOpen ? 'Açık' : 'Kapalı'}</span>`;
+    chip.textContent = shopOpen ? 'Açık' : 'Kapalı';
   }
 
   const liveDot = document.getElementById('brand-live-dot');
   if (liveDot) {
     liveDot.classList.toggle('is-closed', !shopOpen);
   }
-
-  const sub = document.getElementById('brand-price-sub');
-  if (sub) sub.textContent = `El Açması • ${fmtTry(pricePerKg)}/kg`;
 
   // Auto-reveal Admin nav ONLY when buraktonoz@gmail.com is signed in
   document.querySelectorAll('[data-admin-only-nav]').forEach((el) => {
@@ -578,8 +578,8 @@ function renderHeader() {
   // App-style header account pill
   const authBtn = document.getElementById('header-auth-btn');
   if (authBtn) {
-    const userIconSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>`;
-    const adminIconSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 7h7l-5.5 4.5 2 7-6.5-4.3L5.5 20.5l2-7L2 9h7l3-7z"/></svg>`;
+    const userIconSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>`;
+    const adminIconSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`;
 
     authBtn.classList.remove('is-signed-in', 'is-admin');
     if (state.completingAuth && !state.authUser) {
@@ -612,6 +612,9 @@ function renderHeader() {
 }
 
 function renderHomeWorkshopCard() {
+  const cardEl = document.getElementById('home-workshop-card');
+  const topSlot = document.getElementById('home-active-top-slot');
+  const bottomSlot = document.getElementById('home-workshop-bottom-slot');
   const headEl = document.getElementById('home-workshop-head');
   const stageEl = document.getElementById('workshop-preview-stage');
   const barEl = document.getElementById('home-active-order-bar');
@@ -620,11 +623,22 @@ function renderHomeWorkshopCard() {
   const activeOrder = getLatestActiveOrderForHome();
   const showActiveOrder = Boolean(activeOrder && state.homeWorkshopMode !== 'all');
 
+  // Promote workshop card above order showcase ONLY when user has a live active order
+  if (cardEl && topSlot && bottomSlot) {
+    if (showActiveOrder) {
+      if (cardEl.parentElement !== topSlot) topSlot.appendChild(cardEl);
+      cardEl.classList.add('is-priority-top');
+    } else {
+      if (cardEl.parentElement !== bottomSlot) bottomSlot.appendChild(cardEl);
+      cardEl.classList.remove('is-priority-top');
+    }
+  }
+
   if (showActiveOrder) {
     const stageObj = ORDER_STAGES.find((s) => s.key === activeOrder.status) || ORDER_STAGES[0];
     headEl.innerHTML = `
       <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
-        <h1 class="workshop-preview-title">Canlı Siparişiniz: #${esc(activeOrder.code)}</h1>
+        <h2 class="workshop-preview-title">Canlı Siparişiniz: #${esc(activeOrder.code)}</h2>
         <span class="status-badge status-${esc(stageObj.key)}">${esc(stageObj.label)}</span>
       </div>
       <div class="workshop-tabs" role="tablist">
@@ -641,9 +655,9 @@ function renderHomeWorkshopCard() {
 
     barEl.classList.remove('hidden');
     barEl.innerHTML = `
-      <div style="font-size:0.82rem; font-weight:700; color:var(--ink-primary);">
-        ${fmtKg(activeOrder.kilos)} • ${esc(activeOrder.siteName)}
-        <span style="color:var(--ink-secondary); font-weight:600;"> (${esc(stageObj.etaText)})</span>
+      <div style="font-size:0.82rem; font-weight:600; color:var(--ink-primary);">
+        ${fmtKg(activeOrder.kilos)} · ${esc(activeOrder.siteName)}
+        <span style="color:var(--ink-secondary); font-weight:500;"> (${esc(stageObj.etaText)})</span>
       </div>
       <div class="home-progress-track" aria-label="Sipariş ilerlemesi">
         <div class="home-progress-fill" style="width:${stageObj.progress}%;"></div>
@@ -658,7 +672,7 @@ function renderHomeWorkshopCard() {
       : '';
 
     headEl.innerHTML = `
-      <h1 class="workshop-preview-title">Hatçe Bacı Canlı Mantı Atölyesi</h1>
+      <h2 class="workshop-preview-title">Hatçe Bacı Canlı Mantı Atölyesi</h2>
       <div class="workshop-tabs" role="tablist">
         ${backToActiveBtn}
         <button type="button" class="workshop-tab-btn ${state.workshopPreviewStage === 'factory' ? 'is-active' : ''}" data-workshop-tab="factory">Tüm Bant</button>
@@ -678,11 +692,11 @@ function renderHomeWorkshopCard() {
 }
 
 function getKiloMoodText(kg) {
-  if (kg <= 1) return 'Sıcacık akşam yemeği için ideal 🥟';
-  if (kg === 2) return 'Aile sofralarının en sevilen seçimi ✨';
-  if (kg === 3) return 'Misafirli bereketli büyük sofra 💛';
-  if (kg <= 5) return 'Hem bu akşam hem buzluğa taze stok ❄️';
-  return 'Kalabalık şölen ve davet sofrası 🎉';
+  if (kg <= 1) return 'Akşam sofrası için ideal porsiyon';
+  if (kg === 2) return 'Aile sofralarının en çok tercih edilen seçimi';
+  if (kg === 3) return 'Misafirli kalabalık sofralar için';
+  if (kg <= 5) return 'Hem bu akşam hem buzluğa taze stok';
+  return 'Kalabalık davet ve özel sofralar için';
 }
 
 function renderMantiTrayVisual(kilos) {
@@ -712,12 +726,12 @@ function renderMantiTrayVisual(kilos) {
       <g transform="translate(${x}, 40)">
         <g class="${animClass}" ${delayStyle}>
           <!-- Kraft 1 kg Mantı Bohça Paketi -->
-          <rect x="-18" y="-22" width="36" height="40" rx="8" fill="#F5DFC2" stroke="#B98752" stroke-width="1.8"/>
-          <path d="M-18 -13 Q0 -19 18 -13" fill="none" stroke="#C4452B" stroke-width="2.4" stroke-linecap="round"/>
-          <!-- Cute mini mantı emblem on pouch -->
-          <path d="M-9 2 C-9 -4, -4 -7, 0 -7 C4 -7, 9 -4, 9 2 C9 6, 5 8, 0 8 C-5 8, -9 6, -9 2 Z" fill="#FFFDF9" stroke="#C79963" stroke-width="1.4"/>
-          <path d="M-4 -5 Q0 -9 4 -5" stroke="#C4452B" stroke-width="1.2" stroke-linecap="round" fill="none"/>
-          <text x="0" y="15" text-anchor="middle" font-size="7.5" font-weight="800" fill="#685247" font-family="Plus Jakarta Sans, sans-serif">1 KG</text>
+          <rect x="-18" y="-22" width="36" height="40" rx="8" fill="#F5E6D3" stroke="#B98E5C" stroke-width="1.6"/>
+          <path d="M-18 -13 Q0 -19 18 -13" fill="none" stroke="#A62C1E" stroke-width="2.2" stroke-linecap="round"/>
+          <!-- Mini mantı emblem -->
+          <path d="M-9 2 C-9 -4, -4 -7, 0 -7 C4 -7, 9 -4, 9 2 C9 6, 5 8, 0 8 C-5 8, -9 6, -9 2 Z" fill="#FFFFFF" stroke="#C79963" stroke-width="1.4"/>
+          <path d="M-4 -5 Q0 -9 4 -5" stroke="#A62C1E" stroke-width="1.2" stroke-linecap="round" fill="none"/>
+          <text x="0" y="15" text-anchor="middle" font-size="7.5" font-weight="700" fill="#5B554E" font-family="Inter, sans-serif">1 KG</text>
         </g>
       </g>
     `;
@@ -728,8 +742,8 @@ function renderMantiTrayVisual(kilos) {
     pouchesSvg += `
       <g transform="translate(${ex}, 40)">
         <g class="manti-pouch-drop">
-          <circle cx="0" cy="-2" r="18" fill="#C4452B" stroke="#FFFDF9" stroke-width="2"/>
-          <text x="0" y="2" text-anchor="middle" font-size="11" font-weight="800" fill="#FFFDF9" font-family="Plus Jakarta Sans, sans-serif">+${extraCount}</text>
+          <circle cx="0" cy="-2" r="18" fill="#A62C1E" stroke="#FFFFFF" stroke-width="2"/>
+          <text x="0" y="2" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF" font-family="Inter, sans-serif">+${extraCount}</text>
         </g>
       </g>
     `;
@@ -737,13 +751,8 @@ function renderMantiTrayVisual(kilos) {
 
   visualEl.innerHTML = `
     <svg class="manti-tray-svg" viewBox="0 0 320 78" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${kilos} kilogram mantı paketi">
-      <!-- Wooden tray base -->
-      <ellipse cx="160" cy="65" rx="146" ry="9" fill="#E3CEB4"/>
-      <path d="M18 62 Q160 74 302 62 L294 70 Q160 80 26 70 Z" fill="#C69E72"/>
-      <!-- Soft flour sparkles -->
-      <circle cx="28" cy="20" r="2.2" fill="#D68A27" opacity="0.45"/>
-      <circle cx="292" cy="18" r="2.6" fill="#C4452B" opacity="0.35"/>
-      <circle cx="160" cy="8" r="2" fill="#D68A27" opacity="0.4"/>
+      <ellipse cx="160" cy="65" rx="146" ry="9" fill="#E3D7C7"/>
+      <path d="M18 62 Q160 74 302 62 L294 70 Q160 80 26 70 Z" fill="#C4A681"/>
       ${pouchesSvg}
     </svg>
   `;
@@ -773,10 +782,10 @@ function renderHeroSlide() {
     dot.classList.toggle('is-active', i === idx);
   });
 
-  const headEl = document.getElementById('hero-slide-heading');
+  const tagEl = document.getElementById('hero-slide-tag');
   const descEl = document.getElementById('hero-price-caption');
-  if (headEl) headEl.textContent = slideMeta.heading;
-  if (descEl) descEl.textContent = slideMeta.desc(state.shopConfig.pricePerKg);
+  if (tagEl) tagEl.textContent = slideMeta.tag;
+  if (descEl) descEl.textContent = slideMeta.desc;
 }
 
 function goHeroSlide(nextIdx) {
@@ -989,7 +998,7 @@ function renderOrderView() {
       nameOut.textContent = `${p.name} • ${formatPhoneDisplay(p.phone)}`;
     }
     if (linesOut) {
-      linesOut.textContent = `${getDeliveryPointIcon(p.siteName)} ${p.siteName}${p.blockFlat ? ` — ${p.blockFlat}` : ''}`;
+      linesOut.textContent = `${p.siteName}${p.blockFlat ? ` — ${p.blockFlat}` : ''}`;
     }
   }
 
@@ -1023,7 +1032,7 @@ function renderOrderView() {
       .join('');
   }
 
-  document.getElementById('summary-detail').textContent = `${fmtKg(state.selectedKilos)} × ${fmtTry(pricePerKg)} • ${PRODUCT_NAME}`;
+  document.getElementById('summary-detail').textContent = `${fmtKg(state.selectedKilos)} × ${fmtTry(pricePerKg)} · ${PRODUCT_NAME}`;
   document.getElementById('summary-total').textContent = fmtTry(total);
 
   const submitBtn = document.getElementById('order-submit-btn');
@@ -1035,6 +1044,19 @@ function renderOrderView() {
     else if (state.submittingOrder) labelEl.textContent = 'Siparişiniz Gönderiliyor...';
     else labelEl.textContent = `Siparişi Onayla — ${fmtTry(total)}`;
   }
+}
+
+function getIngredientIconSvg(key) {
+  const icons = {
+    kiyma: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 11.5c0 4.4-3.6 7.5-8 7.5-3.9 0-7-2.4-7-6 0-4.1 3.7-8 8.2-8 3.9 0 6.8 2.8 6.8 6.5Z"/><circle cx="10.5" cy="11.5" r="2"/></svg>`,
+    yumurta: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22c4.4 0 7-3.4 7-8.2C19 8.5 15.6 2 12 2S5 8.5 5 13.8C5 18.6 7.6 22 12 22Z"/></svg>`,
+    un: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 22 16 8"/><path d="M17 2v5h5"/><path d="M12 7v5h5"/><path d="M7 12v5h5"/></svg>`,
+    sogan: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c0 3 2 4 2 4s5 2.5 5 8a7 7 0 0 1-14 0c0-5.5 5-8 5-8s2-1 2-4Z"/><path d="M12 6v15"/></svg>`,
+    karabiber: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="10" r="2"/><circle cx="16" cy="9" r="2"/><circle cx="12" cy="16" r="2"/><circle cx="17" cy="16" r="1.5"/><circle cx="7" cy="17" r="1.5"/></svg>`,
+    pulbiber: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c.5 2 2 3 4 3 1 4-1 10-7 14-3 1-5-1-4-4 2-6 5-10 7-13Z"/><path d="M16 6c1.5-1.5 3-2 5-2"/></svg>`,
+    tuz: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M5.6 5.6l2.1 2.1M18.4 5.6l-2.1 2.1M7 12h10l1 9H6l1-9Z"/></svg>`
+  };
+  return icons[key] || icons.un;
 }
 
 function renderKitchenView() {
@@ -1050,7 +1072,7 @@ function renderKitchenView() {
         month: 'long',
         year: 'numeric'
       });
-      badge.textContent = `Güncel Migros Fiyatları • ${dateStr}`;
+      badge.textContent = `Güncel Migros Fiyatları · ${dateStr}`;
     } else {
       badge.textContent = 'Güncel Migros Raf Fiyatları';
     }
@@ -1065,10 +1087,10 @@ function renderKitchenView() {
       <article class="ingredient-card ${organicClass}" style="--stagger:${idx * 55}ms;">
         <div class="ingredient-top">
           <div class="ingredient-icon-wrap">
-            <span class="ingredient-emoji" aria-hidden="true">${item.emoji}</span>
+            <span class="ingredient-emoji" aria-hidden="true">${getIngredientIconSvg(item.key)}</span>
             <div>
               <h3 class="ingredient-name">${esc(item.name)}</h3>
-              <p class="ingredient-meta">${esc(item.brand)} • ${esc(item.unit)}</p>
+              <p class="ingredient-meta">${esc(item.brand)} · ${esc(item.unit)}</p>
               <span class="ingredient-tag ${organicClass}">${esc(item.badge)}</span>
             </div>
           </div>
@@ -1083,27 +1105,29 @@ function renderKitchenView() {
     `;
   }).join('');
 
+  const heartSvg = `<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
+
   const loveCard = `
     <article class="ingredient-card ingredient-card-love" style="--stagger:${MIGROS_INGREDIENTS_CATALOG.length * 55}ms;">
       <div class="ingredient-top">
         <div class="ingredient-icon-wrap">
-          <span class="ingredient-emoji" aria-hidden="true"><span class="love-heart-beat">❤️</span></span>
+          <span class="ingredient-emoji" aria-hidden="true"><span class="love-heart-beat">${heartSvg}</span></span>
           <div>
             <h3 class="ingredient-name">Hatçe Bacı’nın El Emeği &amp; Sevgisi</h3>
             <p class="ingredient-meta">
-              Oklavayla incecik açılır, 1 kiloda yüzlerce mantı tek tek elde bükülür — makineye küs, sadece anne eli değer!
+              Oklavayla incecik açılır, 1 kiloda yüzlerce mantı tek tek elde bükülür — makineye küs, sadece anne eli değer.
             </p>
             <div class="love-pills-row">
-              <span class="love-mini-pill">👐 %100 El Bükümü</span>
-              <span class="love-mini-pill">🚫 Katkısız</span>
-              <span class="love-mini-pill">💛 Bol Sevgi</span>
+              <span class="love-mini-pill">%100 El Bükümü</span>
+              <span class="love-mini-pill">Katkısız</span>
+              <span class="love-mini-pill">Anne Eli</span>
             </div>
           </div>
         </div>
       </div>
       <div class="ingredient-bottom">
-        <span class="love-priceless-pill"><span class="love-heart-beat">❤️</span> Paha Biçilemez</span>
-        <span style="font-size:0.75rem; font-weight:800; color:var(--brand-primary);">Her Tanede Emek</span>
+        <span class="love-priceless-pill"><span class="love-heart-beat">${heartSvg}</span> Paha Biçilemez</span>
+        <span style="font-size:0.75rem; font-weight:600; color:var(--brand-primary);">Her Tanede Emek</span>
       </div>
     </article>
   `;
@@ -1556,17 +1580,17 @@ function renderAdminAnalyticsPane() {
         minute: '2-digit'
       });
     }
-    const devBadge = v.device === 'mobile' ? '📱 Mobil' : '💻 Masaüstü';
+    const devBadge = v.device === 'mobile' ? 'Mobil' : 'Masaüstü';
     const typeBadge = v.isNewVisitor
-      ? '<span class="visit-type-pill is-new">✨ Yeni Ziyaretçi</span>'
-      : '<span class="visit-type-pill">🔄 Tekrar Gelen</span>';
-    const srcLabel = `${getSourceIcon(v.source)} ${esc(v.source || 'Doğrudan')}`;
+      ? '<span class="visit-type-pill is-new">Yeni Ziyaretçi</span>'
+      : '<span class="visit-type-pill">Tekrar Gelen</span>';
+    const srcLabel = esc(v.source || 'Doğrudan');
     return `
       <div class="visit-log-row">
         <div class="visit-log-left">
           ${typeBadge}
           <span class="visit-dev-pill">${devBadge}</span>
-          <span class="visit-src-pill">${srcLabel}</span>
+          <span class="visit-src-pill">· ${srcLabel}</span>
         </div>
         <span class="visit-time">${esc(timeText)}</span>
       </div>
@@ -1626,28 +1650,28 @@ function renderAdminAnalyticsPane() {
 
     <div class="analytics-split-grid">
       <div class="surface-card">
-        <h3 style="margin:0 0 10px; font-size:0.98rem;">📱 Cihaz Dağılımı</h3>
+        <h3 style="margin:0 0 10px; font-size:0.98rem;">Cihaz Dağılımı</h3>
         ${totalDev > 0 ? `
           <div class="device-bar-track">
             <div class="device-bar-mobile" style="width:${mobilePct}%;"></div>
             <div class="device-bar-desktop" style="width:${desktopPct}%;"></div>
           </div>
           <div class="device-legend-row">
-            <span><strong>📱 Mobil:</strong> %${mobilePct} (${(Number(summary.mobileViews) || 0).toLocaleString('tr-TR')})</span>
-            <span><strong>💻 Masaüstü:</strong> %${desktopPct} (${(Number(summary.desktopViews) || 0).toLocaleString('tr-TR')})</span>
+            <span><strong>Mobil:</strong> %${mobilePct} (${(Number(summary.mobileViews) || 0).toLocaleString('tr-TR')})</span>
+            <span><strong>Masaüstü:</strong> %${desktopPct} (${(Number(summary.desktopViews) || 0).toLocaleString('tr-TR')})</span>
           </div>
         ` : `<p style="margin:0; font-size:0.84rem; color:var(--ink-secondary);">İlk müşteri ziyaretinden sonra cihaz oranları burada canlı görünür.</p>`}
       </div>
 
       <div class="surface-card">
-        <h3 style="margin:0 0 10px; font-size:0.98rem;">🌐 Nereden Geldiler?</h3>
+        <h3 style="margin:0 0 10px; font-size:0.98rem;">Nereden Geldiler?</h3>
         ${sortedSources.length ? `
           <div class="source-list">
             ${sortedSources.map(([src, cnt]) => {
               const spct = Math.round((cnt / totalSrc) * 100);
               return `
                 <div class="source-row">
-                  <span class="source-name">${getSourceIcon(src)} ${esc(src)}</span>
+                  <span class="source-name">${esc(src)}</span>
                   <div class="source-bar-mini"><div style="width:${spct}%;"></div></div>
                   <span class="source-val">${cnt}</span>
                 </div>
@@ -1660,18 +1684,18 @@ function renderAdminAnalyticsPane() {
 
     <div class="surface-card" style="margin-top:14px;">
       <div class="card-title-row" style="margin-bottom:10px;">
-        <h3 style="margin:0; font-size:0.98rem;">👀 Son Ziyaretler (Canlı Akış)</h3>
+        <h3 style="margin:0; font-size:0.98rem;">Son Ziyaretler (Canlı Akış)</h3>
         <span class="step-tag">Son 25 Giriş</span>
       </div>
       ${recentRows
         ? `<div class="visit-log-list">${recentRows}</div>`
-        : `<p style="margin:0; font-size:0.84rem; color:var(--ink-secondary);">Henüz kayıtlı ziyaret yok. Sitenize başka bir telefondan veya gizli sekmeden girildiğinde anında buraya düşer!</p>`}
+        : `<p style="margin:0; font-size:0.84rem; color:var(--ink-secondary);">Henüz kayıtlı ziyaret yok. Sitenize başka bir telefondan veya gizli sekmeden girildiğinde anında buraya düşer.</p>`}
     </div>
 
     <div class="surface-card seo-status-card" style="margin-top:14px;">
       <div class="card-title-row" style="margin-bottom:8px;">
-        <h3 style="margin:0; font-size:0.98rem;">🔎 Google SEO &amp; Arama Görünürlüğü</h3>
-        <span class="step-tag">Tam Hazır</span>
+        <h3 style="margin:0; font-size:0.98rem;">Google SEO &amp; Arama Görünürlüğü</h3>
+        <span class="step-tag">Hazır</span>
       </div>
       <div class="seo-pills-row">
         <span class="seo-ok-pill">✓ JSON-LD (LocalBusiness + Product + FAQ)</span>
