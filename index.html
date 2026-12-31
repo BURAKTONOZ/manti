@@ -329,26 +329,38 @@
                 <!-- Soft glowing kitchen halo -->
                 <circle cx="105" cy="92" r="72" fill="#FFF3DC" opacity="0.72"/>
                 <circle cx="105" cy="92" r="54" stroke="#E8C69B" stroke-width="1.8" stroke-dasharray="5 5" class="anim-orbit-ring"/>
-                <!-- Floating ingredient medallions (nested g for safe transform) -->
+                <!-- Floating ingredient medallions (crisp vector SVG icons — zero emoji font issues) -->
+                <!-- Top-left: Dana Kıymalık medallion -->
                 <g transform="translate(34, 48)"><g class="anim-float-badge-1">
                   <circle cx="0" cy="0" r="18" fill="#FFFDF9" stroke="#E8DDD0" stroke-width="2"/>
-                  <text x="0" y="6" text-anchor="middle" font-size="16">🥩</text>
+                  <ellipse cx="0" cy="1" rx="9" ry="6.5" fill="#C4452B"/>
+                  <path d="M-5 -1 Q0 -4 5 -1 M-4 3 Q1 1 5 3" stroke="#FBE9E3" stroke-width="1.6" stroke-linecap="round"/>
                 </g></g>
+                <!-- Top-right: Orvital Organik Yumurta medallion -->
                 <g transform="translate(176, 46)"><g class="anim-float-badge-2">
                   <circle cx="0" cy="0" r="18" fill="#E5F3EC" stroke="#357A57" stroke-width="1.8"/>
-                  <text x="0" y="6" text-anchor="middle" font-size="16">🥚</text>
+                  <path d="M0 -9 C5 -9, 7.5 -2, 7.5 2.5 C7.5 7, 4.2 9.5, 0 9.5 C-4.2 9.5, -7.5 7, -7.5 2.5 C-7.5 -2, -5 -9, 0 -9 Z" fill="#FFF4E0" stroke="#C79963" stroke-width="1.5"/>
+                  <path d="M3 -5 Q7 -8 8 -4 Q5 -2 3 -5 Z" fill="#357A57"/>
                 </g></g>
+                <!-- Bottom-left: Söke Un / Buğday Başağı medallion -->
                 <g transform="translate(28, 128)"><g class="anim-float-badge-2">
                   <circle cx="0" cy="0" r="17" fill="#FFFDF9" stroke="#E8DDD0" stroke-width="2"/>
-                  <text x="0" y="6" text-anchor="middle" font-size="15">🌾</text>
+                  <path d="M-5 7 L6 -6" stroke="#C79963" stroke-width="2" stroke-linecap="round"/>
+                  <ellipse cx="1" cy="-3" rx="3.4" ry="1.8" transform="rotate(-45 1 -3)" fill="#D68A27"/>
+                  <ellipse cx="4" cy="0" rx="3.4" ry="1.8" transform="rotate(-45 4 0)" fill="#D68A27"/>
+                  <ellipse cx="-2" cy="0" rx="3.4" ry="1.8" transform="rotate(-45 -2 0)" fill="#E3A94B"/>
+                  <ellipse cx="1" cy="3" rx="3.4" ry="1.8" transform="rotate(-45 1 3)" fill="#E3A94B"/>
                 </g></g>
+                <!-- Bottom-right: Bağdat Pul Biber medallion -->
                 <g transform="translate(180, 126)"><g class="anim-float-badge-1">
                   <circle cx="0" cy="0" r="17" fill="#FFFDF9" stroke="#E8DDD0" stroke-width="2"/>
-                  <text x="0" y="6" text-anchor="middle" font-size="15">🌶️</text>
+                  <path d="M-4 -4 C2 -6, 8 -1, 6 6 C3 9, -5 6, -6 1 C-7 -1, -6 -3, -4 -4 Z" fill="#C4452B"/>
+                  <path d="M-4 -4 Q-7 -8 -3 -9" stroke="#357A57" stroke-width="2" stroke-linecap="round" fill="none"/>
                 </g></g>
+                <!-- Top-center: Hatçe Bacı Kalbi medallion -->
                 <g transform="translate(105, 20)"><g class="anim-heart-pop">
                   <circle cx="0" cy="0" r="15" fill="#FBE9E3" stroke="#C4452B" stroke-width="1.6"/>
-                  <text x="0" y="5" text-anchor="middle" font-size="13">❤️</text>
+                  <path d="M0 6.5 C-1 5.5, -7 1.5, -7 -2.5 C-7 -5.5, -4.5 -7, -2 -7 C-0.5 -7, 0 -5.6, 0 -5.6 C0 -5.6, 0.5 -7, 2 -7 C4.5 -7, 7 -5.5, 7 -2.5 C7 1.5, 1 5.5, 0 6.5 Z" fill="#C4452B"/>
                 </g></g>
                 <!-- Center smiling handmade mantı -->
                 <g transform="translate(105, 96)">
