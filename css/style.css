@@ -250,7 +250,7 @@ button { cursor: pointer; }
   color: var(--brand-sage);
 }
 
-/* Mobile Bottom Nav (2 cols for customers, 3 cols when admin signed in) */
+/* Mobile Bottom Nav (3 cols for customers, 4 cols when admin signed in) */
 .mobile-nav {
   position: fixed;
   bottom: 0;
@@ -261,14 +261,14 @@ button { cursor: pointer; }
   backdrop-filter: blur(12px);
   border-top: 1px solid var(--border-soft);
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px));
-  gap: 6px;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  gap: 5px;
   box-shadow: 0 -6px 24px rgba(45, 30, 23, 0.06);
 }
 
 .mobile-nav.is-admin-nav {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
 }
 
 @media (min-width: 768px) {
@@ -277,17 +277,29 @@ button { cursor: pointer; }
 
 .mobile-nav-btn {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 3px;
   border: none;
   background: transparent;
   color: var(--ink-secondary);
-  font-size: 0.82rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  padding: 10px 6px;
+  padding: 7px 4px;
   border-radius: var(--radius-md);
   position: relative;
+  min-width: 0;
+}
+
+.mobile-nav-btn .nav-badge {
+  position: absolute;
+  top: 2px;
+  right: 8px;
+  min-width: 17px;
+  height: 17px;
+  font-size: 0.65rem;
+  padding: 0 4px;
 }
 
 .mobile-nav-btn.is-active {
@@ -2043,6 +2055,512 @@ button { cursor: pointer; }
   flex-wrap: wrap;
   align-items: center;
   gap: 7px;
+}
+
+/* ============================================================
+   Transparent Kitchen ("Ne Yediğinizi Bilin" — Migros Tedarik)
+   ============================================================ */
+
+.kitchen-teaser-btn {
+  width: 100%;
+  border: none;
+  border-top: 1px dashed rgba(196, 69, 43, 0.25);
+  background: linear-gradient(90deg, #FDF3DF 0%, #FFFDF9 55%, #FBE9E3 100%);
+  color: var(--ink-primary);
+  padding: 11px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  transition: background 0.2s ease, transform 0.16s ease;
+}
+
+.kitchen-teaser-btn:hover {
+  background: linear-gradient(90deg, #FCE9C7 0%, #FFF9F0 55%, #F8DCD3 100%);
+}
+
+.kitchen-teaser-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.kitchen-teaser-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--bg-surface);
+  border: 1.5px solid rgba(214, 138, 39, 0.35);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  flex-shrink: 0;
+  animation: bobSoft 2.4s ease-in-out infinite;
+}
+
+.kitchen-teaser-left strong {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--brand-primary);
+  line-height: 1.2;
+}
+
+.kitchen-teaser-left small {
+  display: block;
+  font-size: 0.73rem;
+  color: var(--ink-secondary);
+  font-weight: 600;
+  margin-top: 1px;
+}
+
+.kitchen-teaser-arrow {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--brand-primary);
+  color: #FFFDF9;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.9rem;
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.kitchen-teaser-btn:hover .kitchen-teaser-arrow {
+  transform: translateX(3px);
+}
+
+.kitchen-shell {
+  max-width: 880px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.kitchen-hero-card {
+  background: linear-gradient(145deg, #FFFDF9 0%, #FDF3DF 62%, #FBE9E3 100%);
+  border: 1.5px solid rgba(214, 138, 39, 0.35);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  box-shadow: var(--shadow-lg);
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  align-items: center;
+}
+
+@media (min-width: 680px) {
+  .kitchen-hero-card {
+    grid-template-columns: 220px 1fr;
+    gap: 24px;
+    padding: 24px;
+  }
+}
+
+.kitchen-hero-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kitchen-orbit-svg {
+  width: 196px;
+  height: 168px;
+  display: block;
+}
+
+.kitchen-hero-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+
+.kitchen-trust-pill {
+  background: var(--brand-sage-soft);
+  color: var(--brand-sage);
+  border: 1px solid rgba(53, 122, 87, 0.3);
+  font-size: 0.75rem;
+  font-weight: 800;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+}
+
+.kitchen-date-pill {
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border-strong);
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+}
+
+.kitchen-hero-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.45rem, 3.6vw, 1.9rem);
+  font-weight: 700;
+  margin: 0 0 8px;
+  line-height: 1.15;
+  color: var(--ink-primary);
+}
+
+.kitchen-hero-lead {
+  margin: 0 0 14px;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.kitchen-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.btn-migros-store {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #FF7900;
+  color: #FFFDF9;
+  text-decoration: none;
+  font-size: 0.82rem;
+  font-weight: 800;
+  padding: 9px 15px;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 6px 16px rgba(255, 121, 0, 0.25);
+  transition: filter 0.16s ease, transform 0.16s ease;
+}
+
+.btn-migros-store:hover {
+  filter: brightness(0.95);
+  transform: translateY(-1px);
+}
+
+/* 7+1 Ingredients Cards Grid */
+.kitchen-ingredients-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@media (min-width: 640px) {
+  .kitchen-ingredients-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+  }
+}
+
+.ingredient-card {
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  padding: 15px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 11px;
+  animation: ingredientCardIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) var(--stagger, 0ms) both;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.ingredient-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--border-strong);
+}
+
+.ingredient-card.is-organic {
+  border-color: rgba(53, 122, 87, 0.36);
+  background: linear-gradient(160deg, #F5FBF8 0%, #FFFDF9 100%);
+}
+
+@keyframes ingredientCardIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.ingredient-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ingredient-icon-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  min-width: 0;
+}
+
+.ingredient-emoji {
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.38rem;
+  flex-shrink: 0;
+}
+
+.ingredient-card.is-organic .ingredient-emoji {
+  background: var(--brand-sage-soft);
+  border-color: rgba(53, 122, 87, 0.25);
+}
+
+.ingredient-name {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 800;
+  line-height: 1.28;
+  color: var(--ink-primary);
+}
+
+.ingredient-meta {
+  margin: 3px 0 0;
+  font-size: 0.77rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.ingredient-tag {
+  display: inline-block;
+  margin-top: 5px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+}
+
+.ingredient-tag.is-organic {
+  background: var(--brand-sage-soft);
+  color: var(--brand-sage);
+}
+
+.ingredient-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-soft);
+}
+
+.ingredient-price {
+  font-family: var(--font-display);
+  font-size: 1.18rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  white-space: nowrap;
+}
+
+.ingredient-migros-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #D96500;
+  background: #FFF3E5;
+  border: 1px solid rgba(255, 121, 0, 0.28);
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.ingredient-migros-link:hover {
+  background: #FF7900;
+  color: #FFFDF9;
+  border-color: #FF7900;
+}
+
+/* Special 8th Card: Hatçe Bacı's Handmade Love (Priceless!) */
+.ingredient-card-love {
+  background: linear-gradient(145deg, #FBE9E3 0%, #FDF3DF 55%, #FFFDF9 100%);
+  border: 2px solid rgba(196, 69, 43, 0.34);
+  position: relative;
+  overflow: hidden;
+}
+
+.ingredient-card-love .ingredient-emoji {
+  background: #FFFDF9;
+  border-color: rgba(196, 69, 43, 0.3);
+}
+
+.love-heart-beat {
+  display: inline-block;
+  animation: heartBeat 1.35s ease-in-out infinite;
+}
+
+@keyframes heartBeat {
+  0%, 100% { transform: scale(1); }
+  14% { transform: scale(1.24); }
+  28% { transform: scale(1); }
+  42% { transform: scale(1.18); }
+  70% { transform: scale(1); }
+}
+
+.love-priceless-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-display);
+  font-size: 1.04rem;
+  font-weight: 700;
+  color: var(--brand-primary);
+  background: #FFFDF9;
+  border: 1.5px solid rgba(196, 69, 43, 0.28);
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+}
+
+.love-pills-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.love-mini-pill {
+  font-size: 0.7rem;
+  font-weight: 800;
+  background: rgba(255, 253, 249, 0.85);
+  color: var(--ink-primary);
+  border: 1px solid rgba(196, 69, 43, 0.2);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+}
+
+/* 4-Step Transparent Production Strip */
+.kitchen-steps-strip {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+@media (min-width: 680px) {
+  .kitchen-steps-strip {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.kitchen-step-box {
+  background: var(--bg-page);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  padding: 13px 10px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.kitchen-step-emoji {
+  font-size: 1.5rem;
+  line-height: 1.1;
+  display: inline-block;
+}
+
+.kitchen-step-box strong {
+  font-size: 0.8rem;
+  line-height: 1.25;
+  color: var(--ink-primary);
+}
+
+.kitchen-step-box span:last-child {
+  font-size: 0.73rem;
+  color: var(--ink-secondary);
+  line-height: 1.38;
+}
+
+.kitchen-bottom-cta {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Kitchen Hero SVG Animations */
+@keyframes orbitSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes mantiBreathe { 0%, 100% { transform: scale(1) translateY(0px); } 50% { transform: scale(1.04) translateY(-4px); } }
+@keyframes floatBadge { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-6px); } }
+
+.anim-orbit-ring { animation: orbitSpin 28s linear infinite; transform-origin: 105px 92px; }
+.anim-manti-breathe { animation: mantiBreathe 2.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.anim-float-badge-1 { animation: floatBadge 2.8s ease-in-out infinite; }
+.anim-float-badge-2 { animation: floatBadge 3.1s ease-in-out 0.9s infinite; }
+.anim-heart-pop { animation: heartBeat 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+
+/* Admin Ingredients Price Editor */
+.admin-ingredients-card {
+  background: var(--bg-surface);
+  border: 1.5px solid rgba(214, 138, 39, 0.36);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  margin-top: 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+.admin-ingredients-editor {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 9px;
+}
+
+@media (min-width: 640px) {
+  .admin-ingredients-editor {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.admin-ing-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+.admin-ing-label {
+  font-size: 0.79rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  min-width: 0;
+}
+
+.admin-ing-label small {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--ink-muted);
+  font-weight: 600;
 }
 
 .hidden { display: none !important; }

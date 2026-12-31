@@ -105,6 +105,26 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidPriceVal(val) {
+      return val is number && val >= 1 && val <= 20000;
+    }
+
+    function isValidIngredientsConfig(data) {
+      return data.keys().hasAll(['prices', 'updatedAt'])
+        && data.keys().hasOnly(['prices', 'updatedAt'])
+        && data.prices is map
+        && data.prices.keys().hasAll(['kiyma', 'yumurta', 'un', 'sogan', 'karabiber', 'pulbiber', 'tuz'])
+        && data.prices.keys().hasOnly(['kiyma', 'yumurta', 'un', 'sogan', 'karabiber', 'pulbiber', 'tuz'])
+        && isValidPriceVal(data.prices.kiyma)
+        && isValidPriceVal(data.prices.yumurta)
+        && isValidPriceVal(data.prices.un)
+        && isValidPriceVal(data.prices.sogan)
+        && isValidPriceVal(data.prices.karabiber)
+        && isValidPriceVal(data.prices.pulbiber)
+        && isValidPriceVal(data.prices.tuz)
+        && data.updatedAt is timestamp;
+    }
+
     function matchesAuthoritativeShopPrice(unitPrice) {
       return (
         !exists(/databases/$(database)/documents/config/shop)
@@ -161,6 +181,15 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create, update: if isAdmin()
         && isValidShopConfig(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /config/ingredients {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidIngredientsConfig(request.resource.data)
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }

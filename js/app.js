@@ -1,6 +1,8 @@
 import {
   DEFAULT_ADMIN_PRIVATE_CONFIG,
+  DEFAULT_INGREDIENT_PRICES,
   DEFAULT_SHOP_CONFIG,
+  MIGROS_INGREDIENTS_CATALOG,
   ORDER_STAGES,
   PRODUCT_NAME,
   applyCustomerBulkPaymentInFirestore,
@@ -16,6 +18,7 @@ import {
   isAdminUser,
   normalizePhone,
   saveAdminPrivateConfig,
+  saveIngredientsConfig,
   saveShopConfig,
   signOutUser,
   startGoogleRedirectSignIn,
@@ -23,8 +26,10 @@ import {
   subscribeAllCustomersForAdmin,
   subscribeAllOrdersForAdmin,
   subscribeAuth,
+  subscribeIngredientsConfig,
   subscribeMyOrders,
   subscribeShopConfig,
+  timestampToMillis,
   updateOrderPaymentInFirestore,
   updateOrderStatusInFirestore
 } from './firebase.js';
@@ -107,6 +112,7 @@ const state = {
   lastTrayKilos: 0,
   heroSlideIdx: 0,
   shopConfig: { ...DEFAULT_SHOP_CONFIG, quickSites: [...DEFAULT_SHOP_CONFIG.quickSites] },
+  ingredientsConfig: { prices: { ...DEFAULT_INGREDIENT_PRICES }, updatedAt: null },
   adminPrivateConfig: { ...DEFAULT_ADMIN_PRIVATE_CONFIG },
   selectedKilos: 1,
   workshopPreviewStage: 'factory',
@@ -159,6 +165,10 @@ function fmtKg(kg) {
 
 function fmtTry(v) {
   return `${Number(v).toLocaleString('tr-TR')} ₺`;
+}
+
+function fmtTryExact(v) {
+  return `${Number(v).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₺`;
 }
 
 function showToast(msg, variant = 'success') {
@@ -377,6 +387,7 @@ function switchView(viewName, { animate = true } = {}) {
 
   const captions = {
     order: 'Mantı Vitrini Açılıyor…',
+    kitchen: 'Şeffaf Mutfak Açılıyor…',
     track: 'Canlı Takip Açılıyor…',
     admin: 'Yönetim Paneli Açılıyor…'
   };
@@ -886,6 +897,80 @@ function renderOrderView() {
   }
 }
 
+function renderKitchenView() {
+  const grid = document.getElementById('kitchen-ingredients-grid');
+  const badge = document.getElementById('kitchen-updated-badge');
+  const prices = state.ingredientsConfig?.prices || DEFAULT_INGREDIENT_PRICES;
+
+  if (badge) {
+    const ms = timestampToMillis(state.ingredientsConfig?.updatedAt);
+    if (ms) {
+      const dateStr = new Date(ms).toLocaleDateString('tr-TR', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+      });
+      badge.textContent = `Güncel Migros Fiyatları • ${dateStr}`;
+    } else {
+      badge.textContent = 'Güncel Migros Raf Fiyatları';
+    }
+  }
+
+  if (!grid) return;
+
+  const productCards = MIGROS_INGREDIENTS_CATALOG.map((item, idx) => {
+    const price = Number(prices[item.key] ?? item.defaultPrice);
+    const organicClass = item.isOrganic ? 'is-organic' : '';
+    return `
+      <article class="ingredient-card ${organicClass}" style="--stagger:${idx * 55}ms;">
+        <div class="ingredient-top">
+          <div class="ingredient-icon-wrap">
+            <span class="ingredient-emoji" aria-hidden="true">${item.emoji}</span>
+            <div>
+              <h3 class="ingredient-name">${esc(item.name)}</h3>
+              <p class="ingredient-meta">${esc(item.brand)} • ${esc(item.unit)}</p>
+              <span class="ingredient-tag ${organicClass}">${esc(item.badge)}</span>
+            </div>
+          </div>
+        </div>
+        <div class="ingredient-bottom">
+          <span class="ingredient-price">${fmtTryExact(price)}</span>
+          <a href="${esc(item.migrosUrl)}" target="_blank" rel="noopener noreferrer" class="ingredient-migros-link">
+            Migros’ta Gör ↗
+          </a>
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  const loveCard = `
+    <article class="ingredient-card ingredient-card-love" style="--stagger:${MIGROS_INGREDIENTS_CATALOG.length * 55}ms;">
+      <div class="ingredient-top">
+        <div class="ingredient-icon-wrap">
+          <span class="ingredient-emoji" aria-hidden="true"><span class="love-heart-beat">❤️</span></span>
+          <div>
+            <h3 class="ingredient-name">Hatçe Bacı’nın El Emeği &amp; Sevgisi</h3>
+            <p class="ingredient-meta">
+              Oklavayla incecik açılır, 1 kiloda yüzlerce mantı tek tek elde bükülür — makineye küs, sadece anne eli değer!
+            </p>
+            <div class="love-pills-row">
+              <span class="love-mini-pill">👐 %100 El Bükümü</span>
+              <span class="love-mini-pill">🚫 Katkısız</span>
+              <span class="love-mini-pill">💛 Bol Sevgi</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="ingredient-bottom">
+        <span class="love-priceless-pill"><span class="love-heart-beat">❤️</span> Paha Biçilemez</span>
+        <span style="font-size:0.75rem; font-weight:800; color:var(--brand-primary);">Her Tanede Emek</span>
+      </div>
+    </article>
+  `;
+
+  grid.innerHTML = productCards + loveCard;
+}
+
 function renderTrackerView() {
   const accessSlot = document.getElementById('customer-access-slot');
   const balanceSlot = document.getElementById('customer-balance-slot');
@@ -1311,6 +1396,26 @@ function renderAdminView() {
       .join('');
   }
 
+  const ingEditor = document.getElementById('admin-ingredients-editor');
+  if (ingEditor) {
+    const isEditingIng = ingEditor.contains(document.activeElement);
+    if (!isEditingIng) {
+      const prices = state.ingredientsConfig?.prices || DEFAULT_INGREDIENT_PRICES;
+      ingEditor.innerHTML = MIGROS_INGREDIENTS_CATALOG.map((item) => {
+        const val = Number(prices[item.key] ?? item.defaultPrice);
+        return `
+          <div class="admin-ing-row">
+            <label class="admin-ing-label" for="admin-ing-${esc(item.key)}">
+              ${item.emoji} ${esc(item.name)}
+              <small>${esc(item.unit)}</small>
+            </label>
+            <input type="number" id="admin-ing-${esc(item.key)}" data-admin-ing-key="${esc(item.key)}" class="pay-inline-input" min="1" max="20000" step="0.05" value="${val.toFixed(2)}" />
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
   // Customers & Cumulative Cari Balance Tab
   const custList = document.getElementById('admin-customers-list');
   if (custList) {
@@ -1491,6 +1596,7 @@ function renderAdminView() {
 function renderAll() {
   renderHeader();
   renderOrderView();
+  renderKitchenView();
   renderTrackerView();
   renderAdminView();
 }
@@ -2155,6 +2261,30 @@ function initEvents() {
     }
   });
 
+  document.getElementById('admin-save-ingredients-btn')?.addEventListener('click', async () => {
+    const nextPrices = {};
+    let valid = true;
+    MIGROS_INGREDIENTS_CATALOG.forEach((item) => {
+      const inp = document.getElementById(`admin-ing-${item.key}`);
+      const val = Number(inp?.value);
+      if (Number.isNaN(val) || val < 1 || val > 20000) {
+        valid = false;
+      } else {
+        nextPrices[item.key] = val;
+      }
+    });
+    if (!valid) {
+      showToast('Lütfen tüm malzemeler için geçerli fiyat girin.', 'accent');
+      return;
+    }
+    try {
+      await saveIngredientsConfig(nextPrices);
+      showToast('Migros malzeme fiyatları güncellendi!', 'success');
+    } catch {
+      showToast('Malzeme fiyatları kaydedilemedi.', 'accent');
+    }
+  });
+
   document.getElementById('admin-search-input')?.addEventListener('input', (e) => {
     state.adminSearch = e.target.value;
     renderAdminView();
@@ -2177,6 +2307,12 @@ function boot() {
       resolveShopConfigReady = null;
     }
     renderAll();
+  });
+
+  subscribeIngredientsConfig((ingCfg) => {
+    state.ingredientsConfig = ingCfg;
+    renderKitchenView();
+    if (isAdminUser(state.authUser)) renderAdminView();
   });
 
   subscribeAuth((user) => {

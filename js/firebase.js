@@ -655,3 +655,134 @@ export async function applyCustomerBulkPaymentInFirestore(customerOrders, amount
 
   return { appliedAmount: appliedTotal, updatedCount };
 }
+
+// ============================================================
+// Transparent Kitchen — Daily Migros Ingredients Catalog
+// ============================================================
+
+export const MIGROS_INGREDIENTS_CATALOG = [
+  {
+    key: 'kiyma',
+    name: 'Dana Kıymalık',
+    unit: '1 Kg',
+    brand: 'Migros Kasap',
+    emoji: '🥩',
+    badge: '%100 Dana',
+    defaultPrice: 899.95,
+    migrosUrl: 'https://www.migros.com.tr/dana-kiymalik-kg-p-17d9f99'
+  },
+  {
+    key: 'yumurta',
+    name: "Orvital Organik 10'lu M Orta Boy Yumurta",
+    unit: '10 Adet (53-62 g)',
+    brand: 'Orvital',
+    emoji: '🥚',
+    badge: '🌿 Organik',
+    isOrganic: true,
+    defaultPrice: 169.95,
+    migrosUrl: 'https://www.migros.com.tr/orvital-organik-10lu-m-orta-boy-yumurta-53-62-g-p-1313494'
+  },
+  {
+    key: 'un',
+    name: 'Söke Un',
+    unit: '1 Kg',
+    brand: 'Söke',
+    emoji: '🌾',
+    badge: 'İncecik Hamur',
+    defaultPrice: 67.95,
+    migrosUrl: 'https://www.migros.com.tr/soke-un-1-kg-p-4c73e1'
+  },
+  {
+    key: 'sogan',
+    name: 'Soğan Kuru Dökme',
+    unit: '1 Kg',
+    brand: 'Migros Manav',
+    emoji: '🧅',
+    badge: 'Günlük Taze',
+    defaultPrice: 46.95,
+    migrosUrl: 'https://www.migros.com.tr/sogan-kuru-dokme-kg-p-1b1a7a0'
+  },
+  {
+    key: 'karabiber',
+    name: 'Bağdat Karabiber Öğütülmüş',
+    unit: '65 g',
+    brand: 'Bağdat',
+    emoji: '🫙',
+    badge: 'Taze Baharat',
+    defaultPrice: 129.95,
+    migrosUrl: 'https://www.migros.com.tr/bagdat-karabiber-ogutulmus-65-g-p-5bcde7'
+  },
+  {
+    key: 'pulbiber',
+    name: 'Bağdat Pul Biber',
+    unit: '80 g',
+    brand: 'Bağdat',
+    emoji: '🌶️',
+    badge: 'Aromatik',
+    defaultPrice: 94.95,
+    migrosUrl: 'https://www.migros.com.tr/bagdat-pul-biber-80-g-p-5bb944'
+  },
+  {
+    key: 'tuz',
+    name: 'Billur Tuz Rafine İyotlu Sofra Tuzu',
+    unit: '750 g',
+    brand: 'Billur Tuz',
+    emoji: '🧂',
+    badge: 'İyotlu Saf Tuz',
+    defaultPrice: 44.95,
+    migrosUrl: 'https://www.migros.com.tr/billur-tuz-rafine-iyotlu-sofra-tuzu-750-g-p-5bdfee'
+  }
+];
+
+export const DEFAULT_INGREDIENT_PRICES = Object.fromEntries(
+  MIGROS_INGREDIENTS_CATALOG.map((item) => [item.key, item.defaultPrice])
+);
+
+export function subscribeIngredientsConfig(onChange) {
+  const ref = doc(db, 'config', 'ingredients');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        const merged = { ...DEFAULT_INGREDIENT_PRICES };
+        if (data.prices && typeof data.prices === 'object') {
+          MIGROS_INGREDIENTS_CATALOG.forEach((item) => {
+            const v = Number(data.prices[item.key]);
+            if (!Number.isNaN(v) && v >= 1 && v <= 20000) {
+              merged[item.key] = v;
+            }
+          });
+        }
+        onChange({ prices: merged, updatedAt: data.updatedAt || null });
+      } else {
+        onChange({ prices: { ...DEFAULT_INGREDIENT_PRICES }, updatedAt: null });
+      }
+    },
+    (err) => {
+      handleFirestoreError(err, 'get', 'config/ingredients');
+      onChange({ prices: { ...DEFAULT_INGREDIENT_PRICES }, updatedAt: null });
+    }
+  );
+}
+
+export async function saveIngredientsConfig(pricesInput) {
+  const ref = doc(db, 'config', 'ingredients');
+  const cleanPrices = {};
+  MIGROS_INGREDIENTS_CATALOG.forEach((item) => {
+    const raw = Number(pricesInput?.[item.key]);
+    const safe = !Number.isNaN(raw) && raw >= 1 && raw <= 20000 ? Math.round(raw * 100) / 100 : item.defaultPrice;
+    cleanPrices[item.key] = safe;
+  });
+  const payload = {
+    prices: cleanPrices,
+    updatedAt: serverTimestamp()
+  };
+  try {
+    await setDoc(ref, payload);
+    return cleanPrices;
+  } catch (err) {
+    handleFirestoreError(err, 'write', 'config/ingredients');
+    throw err;
+  }
+}
