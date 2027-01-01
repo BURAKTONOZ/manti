@@ -49,6 +49,18 @@ service cloud.firestore {
         && request.auth.token.email_verified == true;
     }
 
+    function isBaci() {
+      return isAuthenticated()
+        && 'email' in request.auth.token
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/baci_staff/$(request.auth.token.email.lower()));
+    }
+
+    function isStaff() {
+      return isAdmin() || isBaci();
+    }
+
     function areImmutableFieldsUnchanged(fields) {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
     }
@@ -217,8 +229,60 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function isValidStockConfig(data) {
+      return data.keys().hasAll(['readyStockKg', 'updatedAt'])
+        && data.keys().hasOnly(['readyStockKg', 'updatedAt'])
+        && data.readyStockKg is int && data.readyStockKg >= 0 && data.readyStockKg <= 200
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBaciStaff(emailKey, data) {
+      return emailKey.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && data.keys().hasAll(['email', 'name', 'addedAt'])
+        && data.keys().hasOnly(['email', 'name', 'addedAt'])
+        && data.email is string && data.email == emailKey && data.email.size() >= 5 && data.email.size() <= 120
+        && data.name is string && data.name.size() <= 60
+        && data.addedAt is timestamp;
+    }
+
+    match /config/stock {
+      allow get: if true;
+      allow list: if isStaff();
+      allow create: if isStaff()
+        && isValidStockConfig(request.resource.data)
+        && request.resource.data.updatedAt == request.time;
+      allow update: if (
+          isStaff()
+          && isValidStockConfig(request.resource.data)
+          && request.resource.data.updatedAt == request.time
+        ) || (
+          isAuthenticated()
+          && isValidStockConfig(request.resource.data)
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.readyStockKg < resource.data.readyStockKg
+          && request.resource.data.readyStockKg >= 0
+          && (resource.data.readyStockKg - request.resource.data.readyStockKg) <= 50
+        );
+      allow delete: if false;
+    }
+
+    match /baci_staff/{emailKey} {
+      allow get: if isAdmin()
+        || (
+          isAuthenticated()
+          && 'email' in request.auth.token
+          && 'email_verified' in request.auth.token
+          && request.auth.token.email_verified == true
+          && request.auth.token.email.lower() == emailKey
+        );
+      allow list, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidBaciStaff(emailKey, request.resource.data)
+        && request.resource.data.addedAt == request.time;
+    }
+
     match /orders/{orderCode} {
-      allow get, list: if isAdmin()
+      allow get, list: if isStaff()
         || (isAuthenticated() && resource.data.ownerId == request.auth.uid);
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
@@ -231,10 +295,17 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
         && matchesAuthoritativeShopPrice(request.resource.data.unitPricePerKg);
-      allow update: if isAdmin()
-        && isValidOrder(orderCode, request.resource.data)
-        && areImmutableFieldsUnchanged(['code', 'ownerId', 'createdAt'])
-        && request.resource.data.updatedAt == request.time;
+      allow update: if (
+          isAdmin()
+          && isValidOrder(orderCode, request.resource.data)
+          && areImmutableFieldsUnchanged(['code', 'ownerId', 'createdAt'])
+          && request.resource.data.updatedAt == request.time
+        ) || (
+          isBaci()
+          && isValidOrder(orderCode, request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'timeline', 'updatedAt'])
+          && request.resource.data.updatedAt == request.time
+        );
       allow delete: if isAdmin();
     }
 
@@ -316,21 +387,22 @@ service cloud.firestore {
     }
 
     match /analytics/summary {
-      allow read: if isAdmin();
+      allow read: if isStaff();
       allow create: if isValidSummaryCreate(request.resource.data);
       allow update: if isValidSummaryUpdate(request.resource.data);
       allow delete: if false;
     }
 
     match /analytics_daily/{dateKey} {
-      allow read: if isAdmin();
+      allow read: if isStaff();
       allow create: if isValidDailyCreate(dateKey, request.resource.data);
       allow update: if isValidDailyUpdate(dateKey, request.resource.data);
       allow delete: if isAdmin();
     }
 
     match /analytics_visits/{visitId} {
-      allow read, delete: if isAdmin();
+      allow read: if isStaff();
+      allow delete: if isAdmin();
       allow create: if isValidVisitCreate(visitId, request.resource.data);
       allow update: if false;
     }

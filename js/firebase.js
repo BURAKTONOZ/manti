@@ -19,6 +19,7 @@ import {
   updateDoc,
   deleteDoc,
   writeBatch,
+  runTransaction,
   collection,
   query,
   where,
@@ -933,4 +934,199 @@ export function subscribeAdminAnalytics({ onSummary, onDaily, onVisits, onError 
     unsubVisits();
   };
 }
+
+// ============================================================
+// Ready Stock ("Dolapta Hazır Mantı" — config/stock)
+// ============================================================
+
+export const DEFAULT_STOCK_CONFIG = {
+  readyStockKg: 0,
+  updatedAt: null
+};
+
+export function subscribeStockConfig(onChange) {
+  const ref = doc(db, 'config', 'stock');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (snap.exists()) {
+        const d = snap.data();
+        const kg = Math.max(0, Math.min(200, Math.round(Number(d.readyStockKg) || 0)));
+        onChange({ readyStockKg: kg, updatedAt: d.updatedAt || null });
+      } else {
+        onChange({ ...DEFAULT_STOCK_CONFIG });
+      }
+    },
+    (err) => {
+      handleFirestoreError(err, 'get', 'config/stock');
+      onChange({ ...DEFAULT_STOCK_CONFIG });
+    }
+  );
+}
+
+export async function saveStockConfig(readyStockKg) {
+  const ref = doc(db, 'config', 'stock');
+  const cleanKg = Math.max(0, Math.min(200, Math.round(Number(readyStockKg) || 0)));
+  const payload = {
+    readyStockKg: cleanKg,
+    updatedAt: serverTimestamp()
+  };
+  try {
+    await setDoc(ref, payload);
+    return { readyStockKg: cleanKg };
+  } catch (err) {
+    handleFirestoreError(err, 'write', 'config/stock');
+    throw err;
+  }
+}
+
+/**
+ * Safely decrements config/stock.readyStockKg after an order is created.
+ * Non-blocking: never throws or disrupts order confirmation if stock is 0 or races.
+ */
+export async function decrementReadyStockAfterOrder(orderedKilos) {
+  const dec = Math.max(1, Math.min(50, Math.round(Number(orderedKilos) || 0)));
+  if (!dec) return null;
+  const ref = doc(db, 'config', 'stock');
+  try {
+    const nextKg = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return null;
+      const curr = Math.max(0, Math.round(Number(snap.data().readyStockKg) || 0));
+      if (curr <= 0) return 0;
+      const updated = Math.max(0, curr - dec);
+      if (updated === curr) return curr;
+      tx.update(ref, {
+        readyStockKg: updated,
+        updatedAt: serverTimestamp()
+      });
+      return updated;
+    });
+    return nextKg;
+  } catch {
+    return null;
+  }
+}
+
+// ============================================================
+// Bacı Staff RBAC (baci_staff/{emailLower}) & Bulk Stage Update
+// ============================================================
+
+export function normalizeStaffEmail(raw) {
+  return String(raw || '').trim().toLowerCase();
+}
+
+export async function checkIsBaciUser(user) {
+  if (!user || !user.emailVerified || !user.email) {
+    return { isBaci: false, staffName: '' };
+  }
+  const emailLower = normalizeStaffEmail(user.email);
+  if (!emailLower || emailLower === ADMIN_EMAIL) {
+    return { isBaci: false, staffName: '' };
+  }
+  try {
+    const snap = await getDoc(doc(db, 'baci_staff', emailLower));
+    if (snap.exists()) {
+      const data = snap.data();
+      return { isBaci: true, staffName: String(data.name || '').trim() };
+    }
+    return { isBaci: false, staffName: '' };
+  } catch {
+    return { isBaci: false, staffName: '' };
+  }
+}
+
+export function subscribeBaciStaffForAdmin(onChange) {
+  return onSnapshot(
+    query(collection(db, 'baci_staff'), limit(50)),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => timestampToMillis(b.addedAt) - timestampToMillis(a.addedAt));
+      onChange(list);
+    },
+    (err) => {
+      handleFirestoreError(err, 'list', 'baci_staff');
+      onChange([]);
+    }
+  );
+}
+
+export async function addBaciStaffMember(rawEmail, rawName = '') {
+  const email = normalizeStaffEmail(rawEmail);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 120) {
+    throw new Error('Geçerli bir e-posta adresi girin (örn. baci@gmail.com).');
+  }
+  if (email === ADMIN_EMAIL) {
+    throw new Error('Yönetici hesabı zaten tüm yetkilere sahip.');
+  }
+  const name = String(rawName || '').trim().slice(0, 60);
+  const payload = {
+    email,
+    name,
+    addedAt: serverTimestamp()
+  };
+  try {
+    await setDoc(doc(db, 'baci_staff', email), payload);
+    return { email, name };
+  } catch (err) {
+    handleFirestoreError(err, 'write', `baci_staff/${email}`);
+    throw err;
+  }
+}
+
+export async function removeBaciStaffMember(rawEmail) {
+  const email = normalizeStaffEmail(rawEmail);
+  if (!email) return;
+  try {
+    await deleteDoc(doc(db, 'baci_staff', email));
+  } catch (err) {
+    handleFirestoreError(err, 'delete', `baci_staff/${email}`);
+    throw err;
+  }
+}
+
+/**
+ * Updates multiple orders to a target stage in a single Firestore batch.
+ * Only touches status, timeline, and updatedAt so both Admin and Bacı can run it.
+ */
+export async function bulkUpdateOrderStatusInFirestore(ordersArray, newStatus) {
+  const targetIdx = ORDER_STAGES.findIndex((s) => s.key === newStatus);
+  if (targetIdx === -1 || !Array.isArray(ordersArray) || !ordersArray.length) {
+    return 0;
+  }
+
+  const nowText = formatNowTime();
+  const batch = writeBatch(db);
+  let count = 0;
+
+  for (const order of ordersArray) {
+    if (!order || !order.code || order.status === newStatus) continue;
+    const timeline = { ...(order.timeline || {}) };
+    ORDER_STAGES.forEach((stage, i) => {
+      if (i <= targetIdx) {
+        if (!timeline[stage.key]) timeline[stage.key] = nowText;
+      } else {
+        delete timeline[stage.key];
+      }
+    });
+    batch.update(doc(db, 'orders', order.code), {
+      status: newStatus,
+      timeline,
+      updatedAt: serverTimestamp()
+    });
+    count += 1;
+  }
+
+  if (count > 0) {
+    try {
+      await batch.commit();
+    } catch (err) {
+      handleFirestoreError(err, 'update', 'orders/bulk-status');
+      throw err;
+    }
+  }
+  return count;
+}
+
 

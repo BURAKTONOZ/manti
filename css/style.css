@@ -3867,4 +3867,338 @@ button.admin-kpi-tile:hover {
   padding-top: 14px;
 }
 
+/* ============================================================
+   Live Ready Stock ("Dolapta Hazır Mantı") & Bacı Paneli
+   ============================================================ */
+
+.ready-stock-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--brand-sage-soft);
+  border: 1px solid rgba(39, 96, 66, 0.24);
+  color: var(--brand-sage);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.38;
+}
+
+.ready-stock-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--brand-sage);
+  flex-shrink: 0;
+  box-shadow: 0 0 0 3px rgba(39, 96, 66, 0.18);
+}
+
+.delivery-schedule-note.is-same-day {
+  background: var(--brand-sage-soft);
+  border-color: rgba(39, 96, 66, 0.24);
+  color: var(--brand-sage);
+}
+
+.delivery-schedule-note.is-same-day svg,
+.delivery-schedule-note.is-same-day strong {
+  color: var(--brand-sage);
+}
+
+.baci-seg-tabs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.stock-control-card {
+  background: var(--bg-surface);
+  border: 1px solid rgba(39, 96, 66, 0.24);
+  border-radius: var(--radius-md);
+  padding: 13px 15px;
+  margin-bottom: 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.stock-control-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.stock-control-head strong {
+  display: block;
+  font-size: 0.88rem;
+  color: var(--ink-primary);
+}
+
+.stock-control-head small {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
+  margin-top: 1px;
+}
+
+.stock-live-pill {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.stock-live-pill.is-stocked {
+  background: var(--brand-sage-soft);
+  color: var(--brand-sage);
+}
+
+.stock-control-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.stock-stepper-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stock-num-input {
+  width: 72px;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 8px 6px;
+}
+
+.stock-presets {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.stock-preset-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-page);
+  color: var(--ink-primary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.stock-preset-btn:hover {
+  border-color: var(--ink-primary);
+  background: var(--bg-surface);
+}
+
+/* Bacı Order Card + Multi-Select Checkbox */
+.baci-order-card {
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.baci-order-card.is-selected {
+  border-color: var(--brand-primary);
+  background: #FCF9F8;
+  box-shadow: 0 0 0 2px rgba(166, 44, 30, 0.12);
+}
+
+.baci-order-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.baci-order-head-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.baci-check-btn {
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+  border-radius: 7px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.baci-check-btn.is-checked {
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: #FFFFFF;
+}
+
+.baci-kilo-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  background: var(--ink-primary);
+  color: #FFFFFF;
+  font-size: 0.88rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.baci-stage-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.baci-select-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}
+
+/* Sticky Floating Bulk Action Bar */
+.baci-bulk-bar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  z-index: 65;
+  max-width: 720px;
+  margin: 0 auto;
+  background: var(--ink-primary);
+  color: #FFFFFF;
+  border-radius: var(--radius-md);
+  padding: 11px 13px;
+  box-shadow: 0 12px 30px rgba(23, 21, 19, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+@media (min-width: 760px) {
+  .baci-bulk-bar {
+    bottom: 20px;
+  }
+}
+
+.baci-bulk-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.82rem;
+}
+
+.baci-bulk-clear {
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+}
+
+.baci-bulk-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@media (min-width: 560px) {
+  .baci-bulk-actions {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.baci-bulk-stage-btn {
+  border: none;
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 8px 8px;
+  border-radius: var(--radius-sm);
+  transition: background 0.14s ease;
+}
+
+.baci-bulk-stage-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.baci-bulk-stage-btn.is-primary {
+  background: var(--brand-primary);
+}
+
+.baci-bulk-stage-btn.is-sage {
+  background: var(--brand-sage);
+}
+
+#view-baci.has-bulk-selection {
+  padding-bottom: 130px;
+}
+
+/* Admin Bacı Staff Management List */
+.baci-staff-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+
+.baci-staff-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-page);
+  border: 1px solid var(--border-soft);
+}
+
+.baci-staff-info {
+  min-width: 0;
+}
+
+.baci-staff-info strong {
+  display: block;
+  font-size: 0.84rem;
+  color: var(--ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.baci-staff-info span {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--ink-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .hidden { display: none !important; }

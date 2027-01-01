@@ -3,12 +3,17 @@ import {
   DEFAULT_ANALYTICS_SUMMARY,
   DEFAULT_INGREDIENT_PRICES,
   DEFAULT_SHOP_CONFIG,
+  DEFAULT_STOCK_CONFIG,
   MIGROS_INGREDIENTS_CATALOG,
   ORDER_STAGES,
   PRODUCT_NAME,
+  addBaciStaffMember,
   applyCustomerBulkPaymentInFirestore,
+  bulkUpdateOrderStatusInFirestore,
+  checkIsBaciUser,
   completeGoogleBridgeSignIn,
   createOrderInFirestore,
+  decrementReadyStockAfterOrder,
   deleteOrderInFirestore,
   formatPhoneDisplay,
   formatTimestampHourMin,
@@ -20,9 +25,11 @@ import {
   isAdminUser,
   normalizePhone,
   recordSiteVisit,
+  removeBaciStaffMember,
   saveAdminPrivateConfig,
   saveIngredientsConfig,
   saveShopConfig,
+  saveStockConfig,
   signOutUser,
   startGoogleRedirectSignIn,
   subscribeAdminAnalytics,
@@ -30,9 +37,11 @@ import {
   subscribeAllCustomersForAdmin,
   subscribeAllOrdersForAdmin,
   subscribeAuth,
+  subscribeBaciStaffForAdmin,
   subscribeIngredientsConfig,
   subscribeMyOrders,
   subscribeShopConfig,
+  subscribeStockConfig,
   timestampToMillis,
   updateOrderPaymentInFirestore,
   updateOrderStatusInFirestore
@@ -112,32 +121,36 @@ function consumePendingAuthCtx() {
 }
 
 const state = {
-  activeView: 'order', // 'order' | 'track' | 'admin' (admin auto-revealed only for buraktonoz@gmail.com)
+  activeView: 'order', // 'order' | 'kitchen' | 'track' | 'admin' | 'baci'
   orderStep: 1, // 1: Mantı Vitrini & Kilo | 2: Akıllı Teslimat & Onay
   editingAddress: false,
   lastTrayKilos: 0,
   heroSlideIdx: 0,
   shopConfig: { ...DEFAULT_SHOP_CONFIG, quickSites: [...DEFAULT_SHOP_CONFIG.quickSites] },
+  stockConfig: { ...DEFAULT_STOCK_CONFIG },
   ingredientsConfig: { prices: { ...DEFAULT_INGREDIENT_PRICES }, updatedAt: null },
   adminPrivateConfig: { ...DEFAULT_ADMIN_PRIVATE_CONFIG },
   selectedKilos: 1,
   selectedDeliveryPoint: '',
   workshopPreviewStage: 'factory',
-  homeWorkshopMode: 'auto', // 'auto' (active order if exists, else full line) | 'all' (force full line preview)
   submittingOrder: false,
   completingAuth: false,
 
   authUser: null,
+  isBaci: false,
+  baciStaffName: '',
   welcomedAdmin: false,
+  welcomedBaci: false,
   customerProfile: null,
   myOrders: [],
   selectedTrackCode: '',
   currentTipIdx: Math.floor(Math.random() * HATCE_COOKING_TIPS.length),
   popupBlocked: false,
 
-  // Admin state
+  // Admin & Staff shared state
   adminOrders: [],
   adminCustomers: [],
+  adminBaciStaff: [],
   analyticsSummary: { ...DEFAULT_ANALYTICS_SUMMARY },
   analyticsDaily: [],
   analyticsVisits: [],
@@ -147,7 +160,13 @@ const state = {
   adminCariSearch: '',
   pendingDeleteCode: '',
   adminSubTab: 'orders',
-  adminError: ''
+  adminError: '',
+
+  // Bacı Panel state
+  baciSubTab: 'orders',
+  baciFilter: 'active',
+  baciSearch: '',
+  baciSelectedCodes: new Set()
 };
 
 let unsubMyOrders = null;
@@ -155,6 +174,8 @@ let unsubAdminOrders = null;
 let unsubAdminCustomers = null;
 let unsubAdminPrivate = null;
 let unsubAdminAnalytics = null;
+let unsubAdminBaciStaff = null;
+let authCheckSeq = 0;
 let visitRecordedThisLoad = false;
 let heroSliderTimer = null;
 let transitionSwapTimer = null;
@@ -481,6 +502,8 @@ function playOrderCelebration(orderCode, onDone) {
 function applyViewSwitch(viewName) {
   if (viewName === 'admin' && !isAdminUser(state.authUser)) {
     state.activeView = 'order';
+  } else if (viewName === 'baci' && !state.isBaci) {
+    state.activeView = 'order';
   } else {
     state.activeView = viewName;
   }
@@ -496,7 +519,9 @@ function applyViewSwitch(viewName) {
 }
 
 function switchView(viewName, { animate = true } = {}) {
-  const target = viewName === 'admin' && !isAdminUser(state.authUser) ? 'order' : viewName;
+  let target = viewName;
+  if (target === 'admin' && !isAdminUser(state.authUser)) target = 'order';
+  if (target === 'baci' && !state.isBaci) target = 'order';
   if (!animate || target === state.activeView) {
     applyViewSwitch(target);
     return;
@@ -506,7 +531,8 @@ function switchView(viewName, { animate = true } = {}) {
     order: 'Lezzet ve taze mantılar hazırlanıyor...',
     kitchen: 'Migros’tan günlük malzemeler geliyor...',
     track: 'Canlı üretim bandı açılıyor...',
-    admin: 'Atölye kontrol masası açılıyor...'
+    admin: 'Atölye kontrol masası açılıyor...',
+    baci: 'Bacı üretim paneli açılıyor...'
   };
   playMantiTransition(captions[target] || 'Lezzet yükleniyor...', () => {
     applyViewSwitch(target);
@@ -560,6 +586,7 @@ function getLatestActiveOrderForHome() {
 function renderHeader() {
   const { shopOpen } = state.shopConfig;
   const isAuthAdmin = isAdminUser(state.authUser);
+  const isAuthBaci = Boolean(state.isBaci && !isAuthAdmin);
 
   const chip = document.getElementById('header-shop-status');
   if (chip) {
@@ -572,17 +599,21 @@ function renderHeader() {
     liveDot.classList.toggle('is-closed', !shopOpen);
   }
 
-  // Auto-reveal Admin nav ONLY when buraktonoz@gmail.com is signed in
+  // Auto-reveal Admin or Bacı nav based on verified role
   document.querySelectorAll('[data-admin-only-nav]').forEach((el) => {
     el.classList.toggle('hidden', !isAuthAdmin);
   });
-  document.getElementById('mobile-bottom-nav')?.classList.toggle('is-admin-nav', isAuthAdmin);
+  document.querySelectorAll('[data-baci-only-nav]').forEach((el) => {
+    el.classList.toggle('hidden', !isAuthBaci);
+  });
+  document.getElementById('mobile-bottom-nav')?.classList.toggle('is-admin-nav', isAuthAdmin || isAuthBaci);
 
   // App-style header account pill
   const authBtn = document.getElementById('header-auth-btn');
   if (authBtn) {
     const userIconSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>`;
     const adminIconSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`;
+    const baciIconSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg>`;
 
     authBtn.classList.remove('is-signed-in', 'is-admin');
     if (state.completingAuth && !state.authUser) {
@@ -592,6 +623,10 @@ function renderHeader() {
     } else if (isAuthAdmin) {
       authBtn.classList.add('is-admin');
       authBtn.innerHTML = `<span class="auth-btn-avatar" aria-hidden="true">${adminIconSvg}</span><span class="auth-btn-text">Yönetici</span>`;
+    } else if (isAuthBaci) {
+      authBtn.classList.add('is-admin');
+      const baciLabel = state.baciStaffName ? state.baciStaffName.split(' ')[0] : 'Bacı';
+      authBtn.innerHTML = `<span class="auth-btn-avatar" aria-hidden="true">${baciIconSvg}</span><span class="auth-btn-text">${esc(baciLabel)}</span>`;
     } else {
       const first = (state.customerProfile?.name || state.authUser.displayName || 'Hesabım').split(' ')[0];
       const initial = esc(first.charAt(0).toLocaleUpperCase('tr-TR') || 'H');
@@ -612,6 +647,10 @@ function renderHeader() {
     b.textContent = activeAdmin;
     b.classList.toggle('hidden', !isAuthAdmin || activeAdmin === 0);
   });
+  document.querySelectorAll('[data-baci-orders-badge]').forEach((b) => {
+    b.textContent = activeAdmin;
+    b.classList.toggle('hidden', !isAuthBaci || activeAdmin === 0);
+  });
 }
 
 function renderHomeWorkshopCard() {
@@ -624,7 +663,7 @@ function renderHomeWorkshopCard() {
   if (!headEl || !stageEl || !barEl) return;
 
   const activeOrder = getLatestActiveOrderForHome();
-  const showActiveOrder = Boolean(activeOrder && state.homeWorkshopMode !== 'all');
+  const showActiveOrder = Boolean(activeOrder);
 
   // Promote workshop card above order showcase ONLY when user has a live active order
   if (cardEl && topSlot && bottomSlot) {
@@ -643,10 +682,6 @@ function renderHomeWorkshopCard() {
       <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
         <h2 class="workshop-preview-title">Canlı Siparişiniz: #${esc(activeOrder.code)}</h2>
         <span class="status-badge status-${esc(stageObj.key)}">${esc(stageObj.label)}</span>
-      </div>
-      <div class="workshop-tabs" role="tablist">
-        <button type="button" class="workshop-tab-btn is-active" data-home-mode="auto">Siparişim</button>
-        <button type="button" class="workshop-tab-btn" data-home-mode="all">Tüm Bant</button>
       </div>
     `;
 
@@ -670,14 +705,9 @@ function renderHomeWorkshopCard() {
       </button>
     `;
   } else {
-    const backToActiveBtn = activeOrder
-      ? `<button type="button" class="workshop-tab-btn" data-home-mode="auto" style="border-color:var(--brand-sage); color:var(--brand-sage);">Aktif Siparişim</button>`
-      : '';
-
     headEl.innerHTML = `
       <h2 class="workshop-preview-title">Hatçe Bacı Canlı Mantı Atölyesi</h2>
       <div class="workshop-tabs" role="tablist">
-        ${backToActiveBtn}
         <button type="button" class="workshop-tab-btn ${state.workshopPreviewStage === 'factory' ? 'is-active' : ''}" data-workshop-tab="factory">Tüm Bant</button>
         <button type="button" class="workshop-tab-btn ${state.workshopPreviewStage === 'hazirlaniyor' ? 'is-active' : ''}" data-workshop-tab="hazirlaniyor">Teyzeler</button>
         <button type="button" class="workshop-tab-btn ${state.workshopPreviewStage === 'paketlendi' ? 'is-active' : ''}" data-workshop-tab="paketlendi">Paketleme</button>
@@ -946,6 +976,16 @@ function renderOrderView() {
   const unitBadge = document.getElementById('raw-unit-price-badge');
   if (unitBadge) unitBadge.textContent = `${fmtTry(pricePerKg)} / kg`;
 
+  const readyKg = Math.max(0, Number(state.stockConfig?.readyStockKg) || 0);
+  const stockBanner = document.getElementById('home-ready-stock-banner');
+  const stockBannerText = document.getElementById('home-ready-stock-text');
+  if (stockBanner) {
+    stockBanner.classList.toggle('hidden', !(readyKg > 0 && shopOpen));
+  }
+  if (stockBannerText && readyKg > 0) {
+    stockBannerText.textContent = `Şu an dolapta ${readyKg} kg hazır mantı var · Aynı gün teslim`;
+  }
+
   const presetsEl = document.getElementById('weight-presets');
   if (presetsEl) {
     presetsEl.innerHTML = KILO_PRESETS.map((kg) => `
@@ -1037,6 +1077,21 @@ function renderOrderView() {
 
   document.getElementById('summary-detail').textContent = `${fmtKg(state.selectedKilos)} × ${fmtTry(pricePerKg)} · ${PRODUCT_NAME}`;
   document.getElementById('summary-total').textContent = fmtTry(total);
+
+  const scheduleNoteEl = document.getElementById('delivery-schedule-note');
+  const scheduleTextEl = document.getElementById('delivery-schedule-text');
+  if (scheduleNoteEl && scheduleTextEl) {
+    if (readyKg > 0 && state.selectedKilos <= readyKg) {
+      scheduleNoteEl.classList.add('is-same-day');
+      scheduleTextEl.innerHTML = `Dolapta <strong>${readyKg} kg hazır mantı</strong> var — siparişiniz <strong>aynı gün</strong> soğuk teslim edilir.`;
+    } else if (readyKg > 0 && state.selectedKilos > readyKg) {
+      scheduleNoteEl.classList.remove('is-same-day');
+      scheduleTextEl.innerHTML = `Dolapta <strong>${readyKg} kg hazır mantı</strong> var; kalan kısım akşam taze hazırlanıp <strong>en erken ertesi gün</strong> teslim edilir.`;
+    } else {
+      scheduleNoteEl.classList.remove('is-same-day');
+      scheduleTextEl.innerHTML = `Gün içi siparişler akşam taze hazırlanır, <strong>en erken ertesi gün</strong> soğuk teslim edilir.`;
+    }
+  }
 
   const submitBtn = document.getElementById('order-submit-btn');
   if (submitBtn) submitBtn.disabled = !shopOpen || state.submittingOrder;
@@ -1345,7 +1400,61 @@ function renderTrackerView() {
 // Auto-Detected Admin View (buraktonoz@gmail.com only)
 // ============================================================
 
-function attachScopedListeners() {
+function detachStaffListeners({ keepShared = false } = {}) {
+  if (!keepShared) {
+    if (unsubAdminOrders) { unsubAdminOrders(); unsubAdminOrders = null; }
+    if (unsubAdminAnalytics) { unsubAdminAnalytics(); unsubAdminAnalytics = null; }
+    state.adminOrders = [];
+    state.analyticsSummary = { ...DEFAULT_ANALYTICS_SUMMARY };
+    state.analyticsDaily = [];
+    state.analyticsVisits = [];
+  }
+  if (unsubAdminCustomers) { unsubAdminCustomers(); unsubAdminCustomers = null; }
+  if (unsubAdminPrivate) { unsubAdminPrivate(); unsubAdminPrivate = null; }
+  if (unsubAdminBaciStaff) { unsubAdminBaciStaff(); unsubAdminBaciStaff = null; }
+  state.adminCustomers = [];
+  state.adminBaciStaff = [];
+  state.adminPrivateConfig = { ...DEFAULT_ADMIN_PRIVATE_CONFIG };
+}
+
+function attachSharedStaffListeners() {
+  if (!unsubAdminOrders) {
+    unsubAdminOrders = subscribeAllOrdersForAdmin(
+      (list) => {
+        state.adminOrders = list;
+        state.adminError = '';
+        renderAll();
+      },
+      (errInfo) => {
+        state.adminError = errInfo.error;
+        renderAdminView();
+      }
+    );
+  }
+  if (!unsubAdminAnalytics) {
+    unsubAdminAnalytics = subscribeAdminAnalytics({
+      onSummary: (summary) => {
+        state.analyticsSummary = summary;
+        renderAdminView();
+        renderBaciView();
+      },
+      onDaily: (dailyList) => {
+        state.analyticsDaily = dailyList;
+        renderAdminView();
+        renderBaciView();
+      },
+      onVisits: (visitsList) => {
+        state.analyticsVisits = visitsList;
+        renderAdminView();
+        renderBaciView();
+      }
+    });
+  }
+}
+
+async function attachScopedListeners() {
+  const seq = ++authCheckSeq;
+
   if (unsubMyOrders) {
     unsubMyOrders();
     unsubMyOrders = null;
@@ -1374,69 +1483,67 @@ function attachScopedListeners() {
   }
 
   const okAdmin = isAdminUser(state.authUser);
-  if (!okAdmin) {
-    state.welcomedAdmin = false;
-    if (unsubAdminOrders) { unsubAdminOrders(); unsubAdminOrders = null; }
-    if (unsubAdminCustomers) { unsubAdminCustomers(); unsubAdminCustomers = null; }
-    if (unsubAdminPrivate) { unsubAdminPrivate(); unsubAdminPrivate = null; }
-    if (unsubAdminAnalytics) { unsubAdminAnalytics(); unsubAdminAnalytics = null; }
-    state.adminOrders = [];
-    state.adminCustomers = [];
-    state.analyticsSummary = { ...DEFAULT_ANALYTICS_SUMMARY };
-    state.analyticsDaily = [];
-    state.analyticsVisits = [];
-    state.adminPrivateConfig = { ...DEFAULT_ADMIN_PRIVATE_CONFIG };
-    if (state.activeView === 'admin') {
-      switchView('order', { animate: false });
+  if (okAdmin) {
+    state.isBaci = false;
+    state.baciStaffName = '';
+    state.welcomedBaci = false;
+    if (!state.welcomedAdmin) {
+      state.welcomedAdmin = true;
+      showToast('Hoş geldiniz! Yönetici sekmesi otomatik açıldı.', 'success');
+    }
+    attachSharedStaffListeners();
+    if (!unsubAdminCustomers) {
+      unsubAdminCustomers = subscribeAllCustomersForAdmin((list) => {
+        state.adminCustomers = list;
+        renderAdminView();
+      });
+    }
+    if (!unsubAdminPrivate) {
+      unsubAdminPrivate = subscribeAdminPrivateConfig((privCfg) => {
+        state.adminPrivateConfig = privCfg;
+        renderAdminView();
+      });
+    }
+    if (!unsubAdminBaciStaff) {
+      unsubAdminBaciStaff = subscribeBaciStaffForAdmin((list) => {
+        state.adminBaciStaff = list;
+        renderAdminView();
+      });
     }
     return;
   }
 
-  if (!state.welcomedAdmin) {
-    state.welcomedAdmin = true;
-    showToast('Hoş geldiniz! Yönetici sekmesi otomatik açıldı.', 'success');
+  state.welcomedAdmin = false;
+
+  if (state.authUser && state.authUser.emailVerified) {
+    detachStaffListeners({ keepShared: true });
+    const baciRes = await checkIsBaciUser(state.authUser);
+    if (seq !== authCheckSeq) return;
+
+    if (baciRes.isBaci) {
+      state.isBaci = true;
+      state.baciStaffName = baciRes.staffName || '';
+      if (!state.welcomedBaci) {
+        state.welcomedBaci = true;
+        showToast('Hoş geldiniz! Bacı Üretim Paneli otomatik açıldı.', 'success');
+      }
+      attachSharedStaffListeners();
+      if (state.activeView === 'admin') {
+        switchView('baci', { animate: false });
+      } else {
+        renderAll();
+      }
+      return;
+    }
   }
 
-  if (!unsubAdminOrders) {
-    unsubAdminOrders = subscribeAllOrdersForAdmin(
-      (list) => {
-        state.adminOrders = list;
-        state.adminError = '';
-        renderAll();
-      },
-      (errInfo) => {
-        state.adminError = errInfo.error;
-        renderAdminView();
-      }
-    );
-  }
-  if (!unsubAdminCustomers) {
-    unsubAdminCustomers = subscribeAllCustomersForAdmin((list) => {
-      state.adminCustomers = list;
-      renderAdminView();
-    });
-  }
-  if (!unsubAdminPrivate) {
-    unsubAdminPrivate = subscribeAdminPrivateConfig((privCfg) => {
-      state.adminPrivateConfig = privCfg;
-      renderAdminView();
-    });
-  }
-  if (!unsubAdminAnalytics) {
-    unsubAdminAnalytics = subscribeAdminAnalytics({
-      onSummary: (summary) => {
-        state.analyticsSummary = summary;
-        renderAdminView();
-      },
-      onDaily: (dailyList) => {
-        state.analyticsDaily = dailyList;
-        renderAdminView();
-      },
-      onVisits: (visitsList) => {
-        state.analyticsVisits = visitsList;
-        renderAdminView();
-      }
-    });
+  state.isBaci = false;
+  state.baciStaffName = '';
+  state.welcomedBaci = false;
+  state.baciSelectedCodes.clear();
+  detachStaffListeners({ keepShared: false });
+  if (state.activeView === 'admin' || state.activeView === 'baci') {
+    switchView('order', { animate: false });
   }
 }
 
@@ -1479,10 +1586,10 @@ function trackVisitorHitOnce() {
   if (visitRecordedThisLoad) return;
   visitRecordedThisLoad = true;
 
-  // Skip local dev/verification servers and Admin's own signed-in visits
+  // Skip local dev/verification servers and Admin/Bacı staff visits
   const host = (window.location.hostname || '').toLowerCase();
   if (host === 'localhost' || host === '127.0.0.1' || host === '') return;
-  if (isAdminUser(state.authUser)) return;
+  if (isAdminUser(state.authUser) || state.isBaci) return;
   if (/bot|crawl|spider|slurp|mediapartners/i.test(navigator.userAgent || '')) return;
 
   try {
@@ -1511,32 +1618,12 @@ function trackVisitorHitOnce() {
   });
 }
 
-function getSourceIcon(source) {
-  const s = String(source || '').toLowerCase();
-  if (s.includes('google')) return '🔍';
-  if (s.includes('whatsapp')) return '💬';
-  if (s.includes('instagram')) return '📸';
-  if (s.includes('facebook')) return '📘';
-  if (s.includes('youtube')) return '▶️';
-  if (s.includes('yandex') || s.includes('bing')) return '🌐';
-  return '🔗';
-}
-
-function renderAdminAnalyticsPane() {
-  const root = document.getElementById('admin-analytics-root');
-  const tabBadge = document.getElementById('admin-analytics-tab-badge');
+function renderAnalyticsContent(root, { includeSeoCard = false } = {}) {
+  if (!root) return;
   const summary = state.analyticsSummary || DEFAULT_ANALYTICS_SUMMARY;
   const dailyMap = new Map((state.analyticsDaily || []).map((d) => [d.date || d.id, d]));
   const todayKey = getTurkeyDateKey();
   const todayDoc = dailyMap.get(todayKey) || { views: 0, uniqueVisitors: 0, mobileViews: 0, desktopViews: 0 };
-
-  if (tabBadge) {
-    const countVal = Number(summary.totalViews) || 0;
-    tabBadge.textContent = countVal.toLocaleString('tr-TR');
-    tabBadge.classList.toggle('hidden', countVal === 0);
-  }
-
-  if (!root) return;
 
   // Build exact last 7 days in chronological order (Turkey local dates)
   const dayNames = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
@@ -1600,6 +1687,29 @@ function renderAdminAnalyticsPane() {
     `;
   }).join('');
 
+  const seoCardHtml = includeSeoCard ? `
+    <div class="surface-card seo-status-card" style="margin-top:14px;">
+      <div class="card-title-row" style="margin-bottom:8px;">
+        <h3 style="margin:0; font-size:0.98rem;">Google SEO &amp; Arama Görünürlüğü</h3>
+        <span class="step-tag">Hazır</span>
+      </div>
+      <div class="seo-pills-row">
+        <span class="seo-ok-pill">✓ JSON-LD (LocalBusiness + Product + FAQ)</span>
+        <span class="seo-ok-pill">✓ Sitemap XML</span>
+        <span class="seo-ok-pill">✓ Robots.txt</span>
+        <span class="seo-ok-pill">✓ Mobil &amp; Hız Uyumlu</span>
+      </div>
+      <p style="margin:8px 0 10px; font-size:0.8rem; color:var(--ink-secondary); line-height:1.45;">
+        Google’da <strong>“Hatçe Bacı”</strong> aramalarında en hızlı şekilde üst sıralara çıkmak için sitenizi kendi Google hesabınızla Search Console’a ve Google Haritalar’a bir kez eklemeniz büyük fark yaratır:
+      </p>
+      <div class="seo-links-row">
+        <a href="https://search.google.com/search-console" target="_blank" rel="noopener noreferrer" class="btn-secondary">Google Search Console ↗</a>
+        <a href="https://business.google.com/" target="_blank" rel="noopener noreferrer" class="btn-secondary">Google Haritalar / İşletme ↗</a>
+        <a href="https://buraktonoz.com/manti/sitemap.xml" target="_blank" rel="noopener noreferrer" class="btn-secondary">Sitemap.xml ↗</a>
+      </div>
+    </div>
+  ` : '';
+
   root.innerHTML = `
     <div class="analytics-kpi-grid">
       <div class="analytics-kpi-card is-highlight">
@@ -1629,7 +1739,7 @@ function renderAdminAnalyticsPane() {
         <div>
           <h3 style="margin:0; font-size:1rem;">Son 7 Gün Ziyaretçi &amp; Görüntülenme</h3>
           <p style="margin:2px 0 0; font-size:0.78rem; color:var(--ink-secondary);">
-            Yönetici olarak kendi girişleriniz sayımı şişirmemek için otomatik hariç tutulur.
+            Ekip girişleri sayımı etkilememek için otomatik hariç tutulur.
           </p>
         </div>
         <span class="step-tag">Anlık Canlı</span>
@@ -1695,27 +1805,20 @@ function renderAdminAnalyticsPane() {
         : `<p style="margin:0; font-size:0.84rem; color:var(--ink-secondary);">Henüz kayıtlı ziyaret yok. Sitenize başka bir telefondan veya gizli sekmeden girildiğinde anında buraya düşer.</p>`}
     </div>
 
-    <div class="surface-card seo-status-card" style="margin-top:14px;">
-      <div class="card-title-row" style="margin-bottom:8px;">
-        <h3 style="margin:0; font-size:0.98rem;">Google SEO &amp; Arama Görünürlüğü</h3>
-        <span class="step-tag">Hazır</span>
-      </div>
-      <div class="seo-pills-row">
-        <span class="seo-ok-pill">✓ JSON-LD (LocalBusiness + Product + FAQ)</span>
-        <span class="seo-ok-pill">✓ Sitemap XML</span>
-        <span class="seo-ok-pill">✓ Robots.txt</span>
-        <span class="seo-ok-pill">✓ Mobil &amp; Hız Uyumlu</span>
-      </div>
-      <p style="margin:8px 0 10px; font-size:0.8rem; color:var(--ink-secondary); line-height:1.45;">
-        Google’da <strong>“Hatçe Bacı”</strong> aramalarında en hızlı şekilde üst sıralara çıkmak için sitenizi kendi Google hesabınızla Search Console’a ve Google Haritalar’a bir kez eklemeniz büyük fark yaratır:
-      </p>
-      <div class="seo-links-row">
-        <a href="https://search.google.com/search-console" target="_blank" rel="noopener noreferrer" class="btn-secondary">Google Search Console ↗</a>
-        <a href="https://business.google.com/" target="_blank" rel="noopener noreferrer" class="btn-secondary">Google Haritalar / İşletme ↗</a>
-        <a href="https://buraktonoz.com/manti/sitemap.xml" target="_blank" rel="noopener noreferrer" class="btn-secondary">Sitemap.xml ↗</a>
-      </div>
-    </div>
+    ${seoCardHtml}
   `;
+}
+
+function renderAdminAnalyticsPane() {
+  const root = document.getElementById('admin-analytics-root');
+  const tabBadge = document.getElementById('admin-analytics-tab-badge');
+  const summary = state.analyticsSummary || DEFAULT_ANALYTICS_SUMMARY;
+  if (tabBadge) {
+    const countVal = Number(summary.totalViews) || 0;
+    tabBadge.textContent = countVal.toLocaleString('tr-TR');
+    tabBadge.classList.toggle('hidden', countVal === 0);
+  }
+  renderAnalyticsContent(root, { includeSeoCard: true });
 }
 
 function renderAdminIbanPreview() {
@@ -1871,12 +1974,41 @@ function renderAdminView() {
     const hasIban = String(state.adminPrivateConfig?.iban || '').trim().length >= 10;
     accIban.textContent = hasIban ? 'Kayıtlı' : 'Girilmedi';
   }
+  const readyKg = Math.max(0, Number(state.stockConfig?.readyStockKg) || 0);
+  const accStock = document.getElementById('acc-stock-badge');
+  if (accStock) accStock.textContent = `${readyKg} kg`;
+  const accBaci = document.getElementById('acc-baci-badge');
+  if (accBaci) accBaci.textContent = `${state.adminBaciStaff.length} kişi`;
 
   renderAdminAnalyticsPane();
 
   const priceInput = document.getElementById('admin-price-input');
   if (priceInput && document.activeElement !== priceInput) {
     priceInput.value = state.shopConfig.pricePerKg;
+  }
+
+  const adminStockInput = document.getElementById('admin-stock-input');
+  if (adminStockInput && document.activeElement !== adminStockInput) {
+    adminStockInput.value = readyKg;
+  }
+
+  const baciListEl = document.getElementById('admin-baci-list');
+  if (baciListEl) {
+    if (!state.adminBaciStaff.length) {
+      baciListEl.innerHTML = `<p style="margin:0 0 4px; font-size:0.78rem; color:var(--ink-secondary);">Henüz yetkili Bacı hesabı eklenmedi. Aşağıdan Gmail adresi ekleyebilirsiniz.</p>`;
+    } else {
+      baciListEl.innerHTML = state.adminBaciStaff
+        .map((m) => `
+          <div class="baci-staff-row">
+            <div class="baci-staff-info">
+              <strong>${esc(m.name || 'Bacı Ekibi')}</strong>
+              <span>${esc(m.email || m.id)}</span>
+            </div>
+            <button type="button" class="btn-danger-ghost" data-remove-baci="${esc(m.email || m.id)}">Kaldır</button>
+          </div>
+        `)
+        .join('');
+    }
   }
 
   const ibanInput = document.getElementById('admin-iban-input');
@@ -2167,12 +2299,247 @@ function renderAdminView() {
     .join('');
 }
 
+function getBaciFilteredOrders() {
+  const orders = state.adminOrders || [];
+  const q = state.baciSearch.trim().toLowerCase();
+  return orders.filter((o) => {
+    const okSt =
+      state.baciFilter === 'all'
+        ? true
+        : state.baciFilter === 'active'
+          ? o.status !== 'teslim'
+          : o.status === state.baciFilter;
+    const okQ =
+      !q ||
+      String(o.customerName || '').toLowerCase().includes(q) ||
+      String(o.siteName || '').toLowerCase().includes(q) ||
+      String(o.blockFlat || '').toLowerCase().includes(q) ||
+      String(o.code || '').toLowerCase().includes(q) ||
+      String(o.phone || '').includes(q);
+    return okSt && okQ;
+  });
+}
+
+function renderBaciView() {
+  const unauthBox = document.getElementById('baci-unauthorized-box');
+  const dashSection = document.getElementById('baci-dashboard-section');
+  const viewSection = document.getElementById('view-baci');
+  const bulkBar = document.getElementById('baci-bulk-bar');
+  const isAuthBaci = Boolean(state.isBaci && !isAdminUser(state.authUser));
+
+  if (unauthBox) unauthBox.classList.toggle('hidden', isAuthBaci);
+  if (dashSection) dashSection.classList.toggle('hidden', !isAuthBaci);
+
+  if (!isAuthBaci) {
+    if (bulkBar) bulkBar.classList.add('hidden');
+    if (viewSection) viewSection.classList.remove('has-bulk-selection');
+    return;
+  }
+
+  const headingEl = document.getElementById('baci-panel-heading');
+  if (headingEl) {
+    headingEl.textContent = state.baciStaffName
+      ? `Bacı Üretim Paneli · ${state.baciStaffName}`
+      : 'Bacı Üretim Paneli';
+  }
+
+  const orders = state.adminOrders || [];
+  const existingCodes = new Set(orders.map((o) => o.code));
+  for (const c of Array.from(state.baciSelectedCodes)) {
+    if (!existingCodes.has(c)) state.baciSelectedCodes.delete(c);
+  }
+
+  const alindiOrds = orders.filter((o) => o.status === 'alindi');
+  const hazirOrds = orders.filter((o) => o.status === 'hazirlaniyor');
+  const paketOrds = orders.filter((o) => o.status === 'paketlendi');
+  const activeOrds = orders.filter((o) => o.status !== 'teslim');
+  const sumKg = (arr) => arr.reduce((a, o) => a + (Number(o.kilos) || 0), 0);
+  const readyKg = Math.max(0, Number(state.stockConfig?.readyStockKg) || 0);
+
+  const setText = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  setText('baci-kpi-alindi-kg', fmtKg(sumKg(alindiOrds)));
+  setText('baci-kpi-alindi-cnt', `${alindiOrds.length} sipariş`);
+  setText('baci-kpi-hazir-kg', fmtKg(sumKg(hazirOrds)));
+  setText('baci-kpi-hazir-cnt', `${hazirOrds.length} sipariş`);
+  setText('baci-kpi-paket-kg', fmtKg(sumKg(paketOrds)));
+  setText('baci-kpi-paket-cnt', `${paketOrds.length} sipariş`);
+  setText('baci-kpi-stock-kg', fmtKg(readyKg));
+
+  const stockPill = document.getElementById('baci-stock-pill');
+  if (stockPill) {
+    stockPill.textContent = readyKg > 0 ? `Hazır: ${readyKg} kg · Aynı gün` : 'Stok yok (0 kg)';
+    stockPill.classList.toggle('is-stocked', readyKg > 0);
+  }
+  const baciStockInput = document.getElementById('baci-stock-input');
+  if (baciStockInput && document.activeElement !== baciStockInput) {
+    baciStockInput.value = readyKg;
+  }
+
+  // Sub-tabs
+  document.querySelectorAll('.admin-seg-btn[data-baci-subtab]').forEach((b) => {
+    b.classList.toggle('is-active', b.dataset.baciSubtab === state.baciSubTab);
+  });
+  document.getElementById('baci-pane-orders')?.classList.toggle('hidden', state.baciSubTab !== 'orders');
+  document.getElementById('baci-pane-analytics')?.classList.toggle('hidden', state.baciSubTab !== 'analytics');
+
+  const ordTabBadge = document.getElementById('baci-orders-tab-badge');
+  if (ordTabBadge) {
+    ordTabBadge.textContent = activeOrds.length;
+    ordTabBadge.classList.toggle('hidden', activeOrds.length === 0);
+  }
+  const anaTabBadge = document.getElementById('baci-analytics-tab-badge');
+  const totalViews = Number(state.analyticsSummary?.totalViews) || 0;
+  if (anaTabBadge) {
+    anaTabBadge.textContent = totalViews.toLocaleString('tr-TR');
+    anaTabBadge.classList.toggle('hidden', totalViews === 0);
+  }
+
+  // Tab 2: Clean Visitor Analytics (without technical SEO admin card)
+  renderAnalyticsContent(document.getElementById('baci-analytics-root'), { includeSeoCard: false });
+
+  // Tab 1: Production summary by delivery point
+  const batchEl = document.getElementById('baci-batch-summary');
+  if (batchEl) {
+    if (!activeOrds.length) {
+      batchEl.classList.add('hidden');
+      batchEl.innerHTML = '';
+    } else {
+      const byPoint = new Map();
+      activeOrds.forEach((o) => {
+        const pt = String(o.siteName || 'Diğer').trim();
+        byPoint.set(pt, (byPoint.get(pt) || 0) + Number(o.kilos || 0));
+      });
+      const breakdown = [...byPoint.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map(([pt, kg]) => `<span class="batch-chip">${esc(pt)}: <strong>${fmtKg(kg)}</strong></span>`)
+        .join('');
+      batchEl.classList.remove('hidden');
+      batchEl.innerHTML = `
+        <div class="batch-summary-head">
+          <strong>Toplam Üretim:</strong> ${fmtKg(sumKg(activeOrds))} mantı (${activeOrds.length} aktif sipariş)
+        </div>
+        <div class="batch-summary-chips">${breakdown}</div>
+      `;
+    }
+  }
+
+  // Stage filters
+  const counts = { active: activeOrds.length, all: orders.length };
+  ORDER_STAGES.forEach((s) => { counts[s.key] = orders.filter((o) => o.status === s.key).length; });
+  const filters = [
+    { key: 'active', label: `Aktif (${counts.active})` },
+    ...ORDER_STAGES.map((s) => ({ key: s.key, label: `${s.shortLabel} (${counts[s.key]})` })),
+    { key: 'all', label: `Tümü (${counts.all})` }
+  ];
+  const pillsEl = document.getElementById('baci-filter-pills');
+  if (pillsEl) {
+    pillsEl.innerHTML = filters
+      .map((f) => `<button type="button" class="filter-pill ${state.baciFilter === f.key ? 'is-active' : ''}" data-baci-filter="${f.key}">${esc(f.label)}</button>`)
+      .join('');
+  }
+
+  const filtered = getBaciFilteredOrders();
+  const selectBar = document.getElementById('baci-select-bar');
+  const selectVisBtn = document.getElementById('baci-select-visible-btn');
+  if (selectBar) {
+    selectBar.classList.toggle('hidden', filtered.length === 0);
+  }
+  if (selectVisBtn && filtered.length > 0) {
+    const allVisSelected = filtered.every((o) => state.baciSelectedCodes.has(o.code));
+    selectVisBtn.textContent = allVisSelected ? 'Seçimi Kaldır' : `Tümünü Seç (${filtered.length})`;
+  }
+
+  // Floating bulk action bar
+  const selectedOrders = orders.filter((o) => state.baciSelectedCodes.has(o.code));
+  const showBulk = state.activeView === 'baci' && state.baciSubTab === 'orders' && selectedOrders.length > 0;
+  if (bulkBar) {
+    bulkBar.classList.toggle('hidden', !showBulk);
+  }
+  if (viewSection) {
+    viewSection.classList.toggle('has-bulk-selection', showBulk);
+  }
+  if (showBulk) {
+    setText('baci-bulk-summary', `Seçilen: ${selectedOrders.length} sipariş · ${fmtKg(sumKg(selectedOrders))}`);
+  }
+
+  const listEl = document.getElementById('baci-orders-list');
+  if (!listEl) return;
+  if (!filtered.length) {
+    listEl.innerHTML = `<div class="empty-state"><p style="margin:0;">Bu filtrede sipariş bulunmuyor.</p></div>`;
+    return;
+  }
+
+  const checkSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+
+  listEl.innerHTML = filtered
+    .map((o) => {
+      const sIdx = Math.max(0, ORDER_STAGES.findIndex((s) => s.key === o.status));
+      const st = ORDER_STAGES[sIdx];
+      const nextSt = ORDER_STAGES[sIdx + 1] || null;
+      const telHref = normalizePhone(o.phone);
+      const isSelected = state.baciSelectedCodes.has(o.code);
+
+      return `
+        <article class="admin-order-card baci-order-card ${isSelected ? 'is-selected' : ''}">
+          <div class="baci-order-head">
+            <div class="baci-order-head-left">
+              <button
+                type="button"
+                class="baci-check-btn ${isSelected ? 'is-checked' : ''}"
+                data-baci-toggle-code="${esc(o.code)}"
+                aria-pressed="${isSelected ? 'true' : 'false'}"
+                aria-label="Toplu işlem için ${esc(o.customerName)} siparişini seç"
+              >${checkSvg}</button>
+              <div style="min-width:0;">
+                <h3 class="order-customer-name">
+                  <span>${esc(o.customerName)}</span>
+                  <span class="status-badge status-${esc(st.key)}">${esc(st.shortLabel)}</span>
+                </h3>
+                <div class="admin-order-addr">
+                  <span class="site-badge">${getDeliveryPointIcon(o.siteName)}<span>${esc(o.siteName)}${o.blockFlat ? ` · ${esc(o.blockFlat)}` : ''}</span></span>
+                </div>
+                <div class="admin-meta-inline">
+                  ${telHref ? `<a href="tel:${esc(telHref)}" class="admin-tel-link">${esc(formatPhoneDisplay(o.phone))}</a>` : ''}
+                  <span>· #${esc(o.code)}</span>
+                  <span>· ${esc(o.timeline?.alindi || formatTimestampHourMin(o.createdAt))}</span>
+                </div>
+                ${o.note ? `<p class="order-note-callout">Not: ${esc(o.note)}</p>` : ''}
+              </div>
+            </div>
+            <span class="baci-kilo-badge">${fmtKg(o.kilos)}</span>
+          </div>
+
+          <div class="admin-primary-actions">
+            ${
+              nextSt
+                ? `<button type="button" class="btn-advance" data-admin-stage="${nextSt.key}" data-order-code="${esc(o.code)}">${esc(st.nextActionLabel)} →</button>`
+                : `<span class="admin-done-pill">✓ Teslim Edildi</span>`
+            }
+          </div>
+
+          <div class="baci-stage-row">
+            ${ORDER_STAGES.map((x, idx) => `
+              <button type="button" class="stage-mini-btn ${idx === sIdx ? 'is-active' : idx < sIdx ? 'is-passed' : ''}" data-admin-stage="${x.key}" data-order-code="${esc(o.code)}">
+                ${esc(x.shortLabel)}
+              </button>
+            `).join('')}
+          </div>
+        </article>
+      `;
+    })
+    .join('');
+}
+
 function renderAll() {
   renderHeader();
   renderOrderView();
   renderKitchenView();
   renderTrackerView();
   renderAdminView();
+  renderBaciView();
 }
 
 // ============================================================
@@ -2207,6 +2574,11 @@ async function submitOrderPayload(user, payload) {
       unitPricePerKg: state.shopConfig.pricePerKg
     });
 
+    // Non-blocking auto-decrement of ready fridge stock if stocked
+    if ((Number(state.stockConfig?.readyStockKg) || 0) > 0) {
+      decrementReadyStockAfterOrder(order.kilos).catch(() => {});
+    }
+
     state.customerProfile = {
       uid: user.uid,
       name: order.customerName,
@@ -2215,7 +2587,6 @@ async function submitOrderPayload(user, payload) {
       blockFlat: order.blockFlat
     };
     state.selectedTrackCode = order.code;
-    state.homeWorkshopMode = 'auto';
     state.orderStep = 1;
     state.editingAddress = false;
     saveLocalCache();
@@ -2344,7 +2715,7 @@ async function handleAuthBridgeReturn() {
         restorePendingOrderFields(pendingCtx.pendingOrder);
         state.orderStep = 2;
       }
-      if (pendingCtx?.returnView && pendingCtx.returnView !== 'admin') {
+      if (pendingCtx?.returnView && pendingCtx.returnView !== 'admin' && pendingCtx.returnView !== 'baci') {
         switchView(pendingCtx.returnView, { animate: false });
       }
       if (res.error !== 'cancelled') {
@@ -2357,7 +2728,7 @@ async function handleAuthBridgeReturn() {
     if (!user) return;
 
     state.authUser = user;
-    attachScopedListeners();
+    await attachScopedListeners();
 
     if (pendingCtx?.pendingOrder) {
       restorePendingOrderFields(pendingCtx.pendingOrder);
@@ -2371,7 +2742,12 @@ async function handleAuthBridgeReturn() {
       return;
     }
 
-    if (pendingCtx?.returnView && pendingCtx.returnView !== 'admin') {
+    if (state.isBaci) {
+      switchView('baci', { animate: false });
+      return;
+    }
+
+    if (pendingCtx?.returnView && pendingCtx.returnView !== 'admin' && pendingCtx.returnView !== 'baci') {
       switchView(pendingCtx.returnView, { animate: false });
     } else {
       renderAll();
@@ -2408,6 +2784,27 @@ async function handleFindOrderCode() {
   renderAll();
 }
 
+async function saveStockFromInput(target) {
+  const inp = document.getElementById(target === 'baci' ? 'baci-stock-input' : 'admin-stock-input');
+  const raw = Number(inp?.value);
+  if (Number.isNaN(raw) || raw < 0 || raw > 200) {
+    showToast('Stok değeri 0 ile 200 kg arasında olmalıdır.', 'accent');
+    return;
+  }
+  const cleanKg = Math.round(raw);
+  try {
+    await saveStockConfig(cleanKg);
+    showToast(
+      cleanKg > 0
+        ? `Dolapta hazır stok ${cleanKg} kg olarak güncellendi.`
+        : 'Dolapta hazır stok sıfırlandı (0 kg).',
+      'success'
+    );
+  } catch {
+    showToast('Hazır stok kaydedilemedi.', 'accent');
+  }
+}
+
 function initEvents() {
   document.getElementById('header-auth-btn')?.addEventListener('click', async () => {
     if (!state.authUser) {
@@ -2419,6 +2816,8 @@ function initEvents() {
     }
     if (isAdminUser(state.authUser)) {
       switchView('admin');
+    } else if (state.isBaci) {
+      switchView('baci');
     } else {
       switchView('track');
     }
@@ -2469,13 +2868,6 @@ function initEvents() {
     if (e.target.closest('#cancel-edit-address-btn')) {
       state.editingAddress = false;
       renderOrderView();
-      return;
-    }
-
-    const hm = e.target.closest('[data-home-mode]');
-    if (hm) {
-      state.homeWorkshopMode = hm.dataset.homeMode;
-      renderHomeWorkshopCard();
       return;
     }
 
@@ -2553,6 +2945,106 @@ function initEvents() {
       return;
     }
 
+    const baciSubTab = e.target.closest('[data-baci-subtab]');
+    if (baciSubTab) {
+      state.baciSubTab = baciSubTab.dataset.baciSubtab;
+      renderBaciView();
+      return;
+    }
+
+    const baciFilterBtn = e.target.closest('[data-baci-filter]');
+    if (baciFilterBtn) {
+      state.baciFilter = baciFilterBtn.dataset.baciFilter;
+      renderBaciView();
+      return;
+    }
+
+    const baciToggle = e.target.closest('[data-baci-toggle-code]');
+    if (baciToggle) {
+      const code = baciToggle.dataset.baciToggleCode;
+      if (state.baciSelectedCodes.has(code)) {
+        state.baciSelectedCodes.delete(code);
+      } else {
+        state.baciSelectedCodes.add(code);
+      }
+      renderBaciView();
+      return;
+    }
+
+    if (e.target.closest('#baci-select-visible-btn')) {
+      const visible = getBaciFilteredOrders();
+      const allSelected = visible.length > 0 && visible.every((o) => state.baciSelectedCodes.has(o.code));
+      if (allSelected) {
+        visible.forEach((o) => state.baciSelectedCodes.delete(o.code));
+      } else {
+        visible.forEach((o) => state.baciSelectedCodes.add(o.code));
+      }
+      renderBaciView();
+      return;
+    }
+
+    if (e.target.closest('#baci-bulk-clear-btn')) {
+      state.baciSelectedCodes.clear();
+      renderBaciView();
+      return;
+    }
+
+    const baciBulkBtn = e.target.closest('[data-baci-bulk-stage]');
+    if (baciBulkBtn) {
+      const newStage = baciBulkBtn.dataset.baciBulkStage;
+      const selectedOrders = (state.adminOrders || []).filter((o) => state.baciSelectedCodes.has(o.code));
+      if (!selectedOrders.length) return;
+      const totalKg = selectedOrders.reduce((a, o) => a + (Number(o.kilos) || 0), 0);
+      try {
+        const updated = await bulkUpdateOrderStatusInFirestore(selectedOrders, newStage);
+        state.baciSelectedCodes.clear();
+        renderBaciView();
+        const stObj = ORDER_STAGES.find((s) => s.key === newStage);
+        if (updated > 0) {
+          showToast(`${updated} sipariş (${fmtKg(totalKg)}) → ${stObj ? stObj.label : newStage} güncellendi.`, 'success');
+        } else {
+          showToast('Seçili siparişler zaten bu aşamada.', 'accent');
+        }
+      } catch {
+        showToast('Toplu güncelleme yapılamadı. Yetkinizi kontrol edin.', 'accent');
+      }
+      return;
+    }
+
+    const stockDeltaBtn = e.target.closest('[data-stock-delta]');
+    if (stockDeltaBtn) {
+      const delta = Number(stockDeltaBtn.dataset.stockDelta) || 0;
+      const target = stockDeltaBtn.dataset.stockTarget;
+      const inp = document.getElementById(target === 'baci' ? 'baci-stock-input' : 'admin-stock-input');
+      if (inp) {
+        const curr = Math.max(0, Math.min(200, Math.round(Number(inp.value) || 0)));
+        inp.value = Math.max(0, Math.min(200, curr + delta));
+      }
+      return;
+    }
+
+    const stockPresetBtn = e.target.closest('[data-stock-preset]');
+    if (stockPresetBtn) {
+      const val = Math.max(0, Math.min(200, Math.round(Number(stockPresetBtn.dataset.stockPreset) || 0)));
+      const target = stockPresetBtn.dataset.stockTarget;
+      const inp = document.getElementById(target === 'baci' ? 'baci-stock-input' : 'admin-stock-input');
+      if (inp) inp.value = val;
+      await saveStockFromInput(target);
+      return;
+    }
+
+    const remBaciBtn = e.target.closest('[data-remove-baci]');
+    if (remBaciBtn) {
+      const email = remBaciBtn.dataset.removeBaci;
+      try {
+        await removeBaciStaffMember(email);
+        showToast(`${email} Bacı ekibinden çıkarıldı.`, 'accent');
+      } catch {
+        showToast('Bacı hesabı kaldırılamadı.', 'accent');
+      }
+      return;
+    }
+
     const cariFilterBtn = e.target.closest('[data-cari-filter]');
     if (cariFilterBtn) {
       state.adminCariFilter = cariFilterBtn.dataset.cariFilter;
@@ -2574,7 +3066,7 @@ function initEvents() {
           const stObj = ORDER_STAGES.find((s) => s.key === newStage);
           showToast(`#${code} → ${stObj ? stObj.label : newStage} güncellendi`, 'success');
         } catch {
-          showToast('Durum güncellenemedi. Yönetici yetkinizi kontrol edin.', 'accent');
+          showToast('Durum güncellenemedi. Yetkinizi kontrol edin.', 'accent');
         }
       }
       return;
@@ -2817,6 +3309,40 @@ function initEvents() {
     switchView('order');
   });
 
+  document.getElementById('baci-logout-btn')?.addEventListener('click', async () => {
+    await signOutUser();
+    showToast('Bacı oturumu kapatıldı.', 'accent');
+    switchView('order');
+  });
+
+  document.getElementById('admin-save-stock-btn')?.addEventListener('click', () => {
+    saveStockFromInput('admin');
+  });
+
+  document.getElementById('baci-save-stock-btn')?.addEventListener('click', () => {
+    saveStockFromInput('baci');
+  });
+
+  document.getElementById('admin-add-baci-btn')?.addEventListener('click', async () => {
+    const nameInp = document.getElementById('admin-new-baci-name');
+    const emailInp = document.getElementById('admin-new-baci-email');
+    const name = (nameInp?.value || '').trim();
+    const email = (emailInp?.value || '').trim();
+    if (!email) {
+      showToast('Lütfen bir Gmail adresi girin.', 'accent');
+      emailInp?.focus();
+      return;
+    }
+    try {
+      const added = await addBaciStaffMember(email, name);
+      if (nameInp) nameInp.value = '';
+      if (emailInp) emailInp.value = '';
+      showToast(`${added.name || added.email} Bacı ekibine eklendi.`, 'success');
+    } catch (err) {
+      showToast(err?.message || 'Bacı hesabı eklenemedi.', 'accent');
+    }
+  });
+
   document.getElementById('admin-shop-toggle')?.addEventListener('click', async () => {
     const nextOpen = !state.shopConfig.shopOpen;
     try {
@@ -2915,6 +3441,11 @@ function initEvents() {
     state.adminCariSearch = e.target.value;
     renderAdminView();
   });
+
+  document.getElementById('baci-search-input')?.addEventListener('input', (e) => {
+    state.baciSearch = e.target.value;
+    renderBaciView();
+  });
 }
 
 function boot() {
@@ -2937,6 +3468,13 @@ function boot() {
       resolveShopConfigReady = null;
     }
     renderAll();
+  });
+
+  subscribeStockConfig((stockCfg) => {
+    state.stockConfig = stockCfg;
+    renderOrderView();
+    if (isAdminUser(state.authUser)) renderAdminView();
+    if (state.isBaci) renderBaciView();
   });
 
   subscribeIngredientsConfig((ingCfg) => {

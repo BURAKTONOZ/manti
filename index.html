@@ -343,6 +343,10 @@
           Yönetici
           <span class="nav-badge hidden" data-admin-orders-badge>0</span>
         </button>
+        <button type="button" class="nav-btn hidden" data-nav="baci" data-baci-only-nav>
+          Bacı Paneli
+          <span class="nav-badge hidden" data-baci-orders-badge>0</span>
+        </button>
       </nav>
 
       <div class="header-right">
@@ -420,6 +424,11 @@
                       </p>
                     </div>
                     <span id="raw-unit-price-badge" class="hero-unit-price">950 ₺ / kg</span>
+                  </div>
+
+                  <div id="home-ready-stock-banner" class="ready-stock-banner hidden" aria-live="polite">
+                    <span class="ready-stock-dot" aria-hidden="true"></span>
+                    <span id="home-ready-stock-text">Şu an dolapta hazır mantı var · Aynı gün teslim</span>
                   </div>
 
                   <div class="promise-strip">
@@ -580,9 +589,9 @@
                   <span id="summary-total" class="summary-total">950 ₺</span>
                 </div>
 
-                <div class="delivery-schedule-note">
+                <div id="delivery-schedule-note" class="delivery-schedule-note">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                  <span>Gün içi siparişler akşam taze hazırlanır, <strong>en erken ertesi gün</strong> soğuk teslim edilir.</span>
+                  <span id="delivery-schedule-text">Gün içi siparişler akşam taze hazırlanır, <strong>en erken ertesi gün</strong> soğuk teslim edilir.</span>
                 </div>
 
                 <button type="button" id="order-submit-btn" class="btn-primary">
@@ -955,6 +964,58 @@
               <details class="admin-acc-card">
                 <summary class="admin-acc-summary">
                   <div>
+                    <strong>Dolapta Hazır Stok (Aynı Gün Teslim)</strong>
+                    <small>0’dan büyükse müşterilere aynı gün teslimat bilgisi görünür</small>
+                  </div>
+                  <span id="acc-stock-badge" class="step-tag">0 kg</span>
+                </summary>
+                <div class="admin-acc-body">
+                  <div class="stock-control-row">
+                    <div class="stock-stepper-group">
+                      <button type="button" class="stepper-btn" data-stock-delta="-1" data-stock-target="admin" aria-label="1 kilo azalt">−</button>
+                      <input type="number" id="admin-stock-input" class="text-input stock-num-input" min="0" max="200" step="1" value="0" aria-label="Dolapta hazır mantı kilosu" />
+                      <button type="button" class="stepper-btn" data-stock-delta="1" data-stock-target="admin" aria-label="1 kilo artır">+</button>
+                    </div>
+                    <div class="stock-presets">
+                      <button type="button" class="stock-preset-btn" data-stock-preset="0" data-stock-target="admin">0 kg</button>
+                      <button type="button" class="stock-preset-btn" data-stock-preset="5" data-stock-target="admin">5 kg</button>
+                      <button type="button" class="stock-preset-btn" data-stock-preset="10" data-stock-target="admin">10 kg</button>
+                    </div>
+                    <button type="button" id="admin-save-stock-btn" class="btn-advance">Stoğu Güncelle</button>
+                  </div>
+                  <p style="margin:8px 0 0; font-size:0.74rem; color:var(--ink-secondary);">
+                    Yeni sipariş geldikçe hazır stoktan otomatik düşülür. Bacılar da kendi panelinden güncelleyebilir.
+                  </p>
+                </div>
+              </details>
+
+              <details class="admin-acc-card">
+                <summary class="admin-acc-summary">
+                  <div>
+                    <strong>Bacı Ekibi (Yetkili Mailler)</strong>
+                    <small>Buradaki Gmail hesapları giriş yapınca Bacı Paneli’ni görür</small>
+                  </div>
+                  <span id="acc-baci-badge" class="step-tag">0 kişi</span>
+                </summary>
+                <div class="admin-acc-body">
+                  <div id="admin-baci-list" class="baci-staff-list"></div>
+                  <div class="field-grid two-col" style="margin-bottom:8px;">
+                    <div class="field-group">
+                      <label for="admin-new-baci-name" class="field-label">Ad / Hitap (İsteğe Bağlı)</label>
+                      <input type="text" id="admin-new-baci-name" class="text-input" placeholder="Örn. Ayşe Abla" maxlength="60" />
+                    </div>
+                    <div class="field-group">
+                      <label for="admin-new-baci-email" class="field-label">Gmail Adresi</label>
+                      <input type="email" id="admin-new-baci-email" class="text-input" placeholder="ornek@gmail.com" maxlength="120" />
+                    </div>
+                  </div>
+                  <button type="button" id="admin-add-baci-btn" class="btn-advance">+ Bacı Ekle</button>
+                </div>
+              </details>
+
+              <details class="admin-acc-card">
+                <summary class="admin-acc-summary">
+                  <div>
                     <strong>Migros Malzeme Fiyatları</strong>
                     <small>Şeffaf Mutfak sayfasındaki raf fiyatları</small>
                   </div>
@@ -968,6 +1029,126 @@
                 </div>
               </details>
 
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ====================================================
+           VIEW 4: BACI ÜRETİM PANELİ (Yetkili Bacı Hesapları)
+           ==================================================== -->
+      <section class="view-panel" data-view="baci" id="view-baci">
+        <div id="baci-unauthorized-box" class="admin-login-wrap hidden">
+          <div class="surface-card" style="text-align:center;">
+            <h2 class="section-title" style="margin-bottom:8px;">Yetkili Bacı Hesabı Gerekli</h2>
+            <p style="font-size:0.88rem; color:var(--ink-secondary); margin:0 0 14px;">
+              Bu ekran yalnızca yönetici tarafından eklenen Bacı ekibi hesaplarına açıktır.
+            </p>
+            <button type="button" class="btn-secondary" data-nav="order">← Ana Sayfaya Dön</button>
+          </div>
+        </div>
+
+        <div id="baci-dashboard-section" class="hidden">
+          <div class="admin-topbar">
+            <div>
+              <h2 id="baci-panel-heading" class="section-title">Bacı Üretim Paneli</h2>
+              <p class="admin-subtitle">Günlük üretim, toplu aşama güncelleme ve hazır stok</p>
+            </div>
+            <div class="admin-actions">
+              <button type="button" id="baci-logout-btn" class="btn-secondary">Çıkış</button>
+            </div>
+          </div>
+
+          <!-- 4'lü Üretim Özeti -->
+          <div class="admin-kpi-strip">
+            <div class="admin-kpi-tile is-static">
+              <span class="stat-label">Yapılacak (Alındı)</span>
+              <span id="baci-kpi-alindi-kg" class="stat-value accent">0 kg</span>
+              <span id="baci-kpi-alindi-cnt" class="admin-kpi-meta">0 sipariş</span>
+            </div>
+            <div class="admin-kpi-tile is-static">
+              <span class="stat-label">Tezgahta (Yapılıyor)</span>
+              <span id="baci-kpi-hazir-kg" class="stat-value">0 kg</span>
+              <span id="baci-kpi-hazir-cnt" class="admin-kpi-meta">0 sipariş</span>
+            </div>
+            <div class="admin-kpi-tile is-static">
+              <span class="stat-label">Paketlendi</span>
+              <span id="baci-kpi-paket-kg" class="stat-value sage">0 kg</span>
+              <span id="baci-kpi-paket-cnt" class="admin-kpi-meta">0 sipariş</span>
+            </div>
+            <div class="admin-kpi-tile is-static">
+              <span class="stat-label">Dolapta Hazır</span>
+              <span id="baci-kpi-stock-kg" class="stat-value sage">0 kg</span>
+              <span class="admin-kpi-meta">Aynı gün stok</span>
+            </div>
+          </div>
+
+          <!-- Dolapta Hazır Stok Hızlı Kontrol Kartı -->
+          <div class="stock-control-card">
+            <div class="stock-control-head">
+              <div>
+                <strong>Dolapta Hazır Mantı Stoğu</strong>
+                <small>Önden hazırlayıp dolaba koyduğunuz kiloyu girin; müşterilere aynı gün teslimat görünür</small>
+              </div>
+              <span id="baci-stock-pill" class="stock-live-pill">Stok yok (0 kg)</span>
+            </div>
+            <div class="stock-control-row">
+              <div class="stock-stepper-group">
+                <button type="button" class="stepper-btn" data-stock-delta="-1" data-stock-target="baci" aria-label="1 kilo azalt">−</button>
+                <input type="number" id="baci-stock-input" class="text-input stock-num-input" min="0" max="200" step="1" value="0" aria-label="Dolapta hazır mantı kilosu" />
+                <button type="button" class="stepper-btn" data-stock-delta="1" data-stock-target="baci" aria-label="1 kilo artır">+</button>
+              </div>
+              <div class="stock-presets">
+                <button type="button" class="stock-preset-btn" data-stock-preset="0" data-stock-target="baci">0 kg</button>
+                <button type="button" class="stock-preset-btn" data-stock-preset="5" data-stock-target="baci">5 kg</button>
+                <button type="button" class="stock-preset-btn" data-stock-preset="10" data-stock-target="baci">10 kg</button>
+              </div>
+              <button type="button" id="baci-save-stock-btn" class="btn-advance">Stoğu Güncelle</button>
+            </div>
+          </div>
+
+          <!-- Sade 2 Sekmeli Bacı Menüsü -->
+          <div class="admin-seg-tabs baci-seg-tabs" role="tablist">
+            <button type="button" class="admin-seg-btn is-active" data-baci-subtab="orders">
+              <span>Üretim &amp; Siparişler</span>
+              <span id="baci-orders-tab-badge" class="admin-mini-count hidden">0</span>
+            </button>
+            <button type="button" class="admin-seg-btn" data-baci-subtab="analytics">
+              <span>Ziyaretçiler</span>
+              <span id="baci-analytics-tab-badge" class="admin-mini-count hidden">0</span>
+            </button>
+          </div>
+
+          <!-- Bacı Sekme 1: Üretim & Siparişler -->
+          <div id="baci-pane-orders">
+            <div id="baci-batch-summary" class="admin-batch-summary hidden"></div>
+            <div class="admin-filter-bar">
+              <div id="baci-filter-pills" class="filter-pills"></div>
+              <input type="search" id="baci-search-input" class="text-input search-box" placeholder="Ad, telefon, nokta veya #kod ara..." />
+            </div>
+            <div id="baci-select-bar" class="baci-select-bar hidden">
+              <span id="baci-select-hint">Birden fazla siparişi işaretleyip toplu güncelleyebilirsiniz.</span>
+              <button type="button" id="baci-select-visible-btn" class="btn-secondary" style="padding:5px 10px; font-size:0.74rem;">Listeyi Seç</button>
+            </div>
+            <div id="baci-orders-list" class="admin-orders-list"></div>
+          </div>
+
+          <!-- Bacı Sekme 2: Ziyaretçiler -->
+          <div id="baci-pane-analytics" class="hidden">
+            <div id="baci-analytics-root"></div>
+          </div>
+
+          <!-- Yapışkan Toplu Aşama Güncelleme Çubuğu -->
+          <div id="baci-bulk-bar" class="baci-bulk-bar hidden" role="region" aria-label="Toplu aşama güncelleme">
+            <div class="baci-bulk-top">
+              <strong id="baci-bulk-summary">Seçilen: 0 sipariş · 0 kg</strong>
+              <button type="button" id="baci-bulk-clear-btn" class="baci-bulk-clear">Seçimi Temizle</button>
+            </div>
+            <div class="baci-bulk-actions">
+              <button type="button" class="baci-bulk-stage-btn" data-baci-bulk-stage="hazirlaniyor">Yapılıyor Yap</button>
+              <button type="button" class="baci-bulk-stage-btn is-primary" data-baci-bulk-stage="paketlendi">Paketlendi Yap</button>
+              <button type="button" class="baci-bulk-stage-btn" data-baci-bulk-stage="yolda">Yola Çıkar</button>
+              <button type="button" class="baci-bulk-stage-btn is-sage" data-baci-bulk-stage="teslim">Teslim Edildi</button>
             </div>
           </div>
         </div>
@@ -1021,6 +1202,11 @@
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
       <span>Yönetici</span>
       <span class="nav-badge hidden" data-admin-orders-badge>0</span>
+    </button>
+    <button type="button" class="mobile-nav-btn hidden" data-nav="baci" data-baci-only-nav>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg>
+      <span>Bacı Paneli</span>
+      <span class="nav-badge hidden" data-baci-orders-badge>0</span>
     </button>
   </nav>
 
